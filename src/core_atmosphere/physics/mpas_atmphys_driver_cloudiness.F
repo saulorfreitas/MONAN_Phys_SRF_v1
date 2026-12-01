@@ -174,16 +174,16 @@
        !qcrad_p(i,k,j) = qcrad_p(i,k,j) +             qc_bl(k,i) * cldfrac_bl(k,i)
        !qirad_p(i,k,j) = qirad_p(i,k,j) + 0.5_RKIND * qi_bl(k,i) * cldfrac_bl(k,i)
        !qsrad_p(i,k,j) = qsrad_p(i,k,j) + 0.5_RKIND * qi_bl(k,i) * cldfrac_bl(k,i)
-       landfactor = 1.0_RKIND
+       !landfactor = 1.0_RKIND
        !if(xland_p(i,j) <= 1.0_RKIND) landfactor = 1.5_RKIND ! increase bl cloud condensate over land, as a tuning factor
        if(cldfrac_bl(k,i) > 0.001_RKIND) then
           if(qc_p(i,k,j) < 1.e-6_RKIND) then
-             qcrad_p(i,k,j) = qcrad_p(i,k,j) + qc_bl(k,i) * landfactor
+             qcrad_p(i,k,j) = qcrad_p(i,k,j) + qc_bl(k,i) !* landfactor
           endif
           if(qi_p(i,k,j) < 1.e-8_RKIND) then
              !-srf: Retain MONAN's equal partition of MYNN ice into ice and snow.
-             qirad_p(i,k,j) = qirad_p(i,k,j) + 0.5_RKIND * qi_bl(k,i) * landfactor
-             qsrad_p(i,k,j) = qsrad_p(i,k,j) + 0.5_RKIND * qi_bl(k,i) * landfactor
+             qirad_p(i,k,j) = qirad_p(i,k,j) + 0.5_RKIND * qi_bl(k,i) !* landfactor
+             qsrad_p(i,k,j) = qsrad_p(i,k,j) + 0.5_RKIND * qi_bl(k,i) !* landfactor
           endif
        endif
      enddo
