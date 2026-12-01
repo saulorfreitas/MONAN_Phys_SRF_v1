@@ -2756,6 +2756,19 @@
                       description="number of times deep convection was activated"
                       packages="cu_gf_monan_in"/>
 
+                <var name="acc_elev2_considered" type="real" dimensions="nCells Time" units="1"
+                     description="mode-2 column opportunities before stability and source checks" packages="cu_gf_monan_in"/>
+                <var name="acc_elev2_probed" type="real" dimensions="nCells Time" units="1"
+                     description="mode-2 elevated source profile probes after the stability check" packages="cu_gf_monan_in"/>
+                <var name="acc_elev2_selected" type="real" dimensions="nCells Time" units="1"
+                     description="mode-2 elevated source selections before downstream checks" packages="cu_gf_monan_in"/>
+                <var name="acc_elev2_survived" type="real" dimensions="nCells Time" units="1"
+                     description="mode-2 source selections surviving deep convection checks" packages="cu_gf_monan_in"/>
+                <var name="acc_elev2_massflux" type="real" dimensions="nCells Time" units="kg m^{-2} s^{-1}"
+                     description="sum of accepted mode-2 cloud-base mass flux per physics call" packages="cu_gf_monan_in"/>
+                <var name="acc_elev2_rain" type="real" dimensions="nCells Time" units="mm"
+                     description="sum of deep convective rain from accepted mode-2 columns" packages="cu_gf_monan_in"/>
+
                 <var name="acc_dp_dens" type="real" dimensions="nCells Time" units=""
                       description="accumulated number of times deep convection was activated"
                       packages="cu_gf_monan_in"/>
