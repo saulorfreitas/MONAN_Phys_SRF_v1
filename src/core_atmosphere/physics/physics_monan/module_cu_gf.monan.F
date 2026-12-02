@@ -2021,20 +2021,16 @@ module module_cu_gf_monan
                         mode3_original_ok(i)=.true.
                         is_removed=remove(vec_ok,i)
                      else if (ierr(i) > 0) then
-                        ! Retry the same column from its original environmental
-                        ! source. cup_cloud_limits may have advanced k22/hkbo.
-                        k22(i)=k22_environment_seed(i)
-                        x_add=(c_alvl*zqexec(i)+c_cp*ztexec(i))+x_add_buoy(i)
-                        call get_cloud_bc(cumulus,ave_layer,kts,kte,ktf,xland(i),po(kts:kte,i) &
-                                         ,heo_cup(kts:kte,i),hkbo(i),k22(i),x_add)
+                        ! Only the elevated search is needed after mode 0 has
+                        ! already exhausted the near-surface source search.
                         ierr(i)=0
                         ierrc(i)=''
                         is_inserted=insert_unique(vec_ok,i)
                      endif
                   enddo
                   if (get_num_elements(vec_ok) > 0) then
-                     ! Mode 1 searches above kpbl and applies its usual ascent,
-                     ! forcing, cloud-depth, and deep-top criteria to failures only.
+                     ! Reuse mode 1's elevated search above kpbl and its ascent,
+                     ! forcing, cloud-depth, and deep-top criteria.
                      call cup_cloud_limits2(cumulus,ierrc,ierr,cap_max_increment,cap_max,heo_cup,heso_cup,qo_cup &
                                            ,qeso_cup,po,po_cup,zo_cup,heo,hkbo,qo,qeso,entr_rate_2d,hcot,k22,kbmax &
                                            ,klcl,kbcon,ktop,depth_neg_buoy,frh_bcon,start_level,max_ktop,zqexec &
@@ -4471,6 +4467,12 @@ module module_cu_gf_monan
       !--- Determine the level of convective cloud base  - kbcon - for near surface air parcels
       !
       loop0: do vtp_index = get_num_elements(vec_ok),1,-1 ; i = get_data_value(vec_ok,vtp_index)
+         if (use_elev_conv == 3) then
+            ! Mode 0 has already searched the near-surface/PBL sources.
+            ! Enter directly into mode 1's elevated search (loop10).
+            ierr(i)=3
+            cycle loop0
+         endif
          hcot(kts:start_level(i),i) = hkbo(i) ! assumed no entrainment between kts:start_level(i)
 
          loop1:  do while(ierr(i) == 0)
