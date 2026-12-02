@@ -181,7 +181,9 @@ module module_cu_gf_monan
    integer :: use_scale_dep     != 0/1:  scale dependence flag, default = 1
 
    integer :: use_elev_conv     != 0: original source; 1: current elevated fallback;
-                                !  2: EXPERIMENTAL stable-layer source competition, default = 1
+                                !  2: EXPERIMENTAL stable-layer source competition;
+                                !  3: mode-0 cloud limits, then mode-1 retry for rejected columns;
+                                !  default = 1
 
    integer :: dicycle           != 0/1/2:  diurnal cycle closure, default = 1
                                 != 2 use not as a closure, but as a trigger function
@@ -1777,6 +1779,8 @@ module module_cu_gf_monan
       real, dimension (nmp,kts:kte,its:ite) ::  dellampqi,dellampql,dellampcf
 
       logical :: elevated_source(its:ite),mode2_source_selected(its:ite)
+      ! Mode 3 keeps the accepted mode-0 columns out of the elevated retry.
+      logical :: mode3_candidate(its:ite),mode3_original_ok(its:ite)
       integer :: k22_environment_seed(its:ite)
       real :: elevated_dq(its:ite),elevated_dt(its:ite)
       real :: zq_source(its:ite),zt_source(its:ite)
@@ -1895,7 +1899,8 @@ module module_cu_gf_monan
       
       loop_entr_trigger: do i_step_ent = 1,step_ent
             
-           if (trim(cumulus) == 'deep' .and. use_elev_conv >= 1) k22 = k22_environment_seed
+           if (trim(cumulus) == 'deep' .and. &
+               (use_elev_conv == 1 .or. use_elev_conv == 2)) k22 = k22_environment_seed
            elevated_source=.false.;elevated_dq=0.;elevated_dt=0.    
            !
            !---- tmp
@@ -1982,7 +1987,7 @@ module module_cu_gf_monan
            !
            !--- determine the level of convective cloud base  - kbcon, cloud top - ktop
            !
-           if( use_elev_conv >= 1 .and. trim(cumulus) == 'deep' ) then
+           if( (use_elev_conv == 1 .or. use_elev_conv == 2) .and. trim(cumulus) == 'deep' ) then
                
                !--- check for elevated convection cloud base
                call cup_cloud_limits2(cumulus,ierrc,ierr,cap_max_increment,cap_max,heo_cup,heso_cup,qo_cup          &
@@ -1993,10 +1998,55 @@ module module_cu_gf_monan
                                      ,elev2_considered,elev2_probed,elev2_selected,mode2_source_selected)
            else
                !--- original formulation
+               mode3_candidate=.false.
+               mode3_original_ok=.false.
+               if (use_elev_conv == 3 .and. trim(cumulus) == 'deep') then
+                  ! Save exactly the columns entering the original cloud-limit test.
+                  ! Earlier failures were already removed and are not retried here.
+                  do vtp_index=get_num_elements(vec_ok),1,-1
+                     i=get_data_value(vec_ok,vtp_index)
+                     mode3_candidate(i)=.true.
+                  enddo
+               endif
                call cup_cloud_limits (cumulus,ierrc,ierr,cap_max_increment,cap_max,heo_cup,heso_cup,qo_cup       &
                                      ,qeso_cup,po,po_cup,zo_cup,heo,hkbo,qo,qeso,entr_rate_2d,hcot,k22,kbmax     &
                                      ,klcl,kbcon,ktop,depth_neg_buoy,frh_bcon,start_level,max_ktop,zqexec,ztexec &
                                      ,x_add_buoy,xland,cnvcf,heso,wlpool,itf,ktf,its,ite, kts,kte,var2d1,buoy_exc)
+
+               if (use_elev_conv == 3 .and. trim(cumulus) == 'deep') then
+                  do i=its,itf
+                     if (.not.mode3_candidate(i)) cycle
+                     if (ierr(i) == 0) then
+                        ! Isolate the mode-0 successes while mode 1 is tested.
+                        mode3_original_ok(i)=.true.
+                        is_removed=remove(vec_ok,i)
+                     else if (ierr(i) > 0) then
+                        ! Retry the same column from its original environmental
+                        ! source. cup_cloud_limits may have advanced k22/hkbo.
+                        k22(i)=k22_environment_seed(i)
+                        x_add=(c_alvl*zqexec(i)+c_cp*ztexec(i))+x_add_buoy(i)
+                        call get_cloud_bc(cumulus,ave_layer,kts,kte,ktf,xland(i),po(kts:kte,i) &
+                                         ,heo_cup(kts:kte,i),hkbo(i),k22(i),x_add)
+                        ierr(i)=0
+                        ierrc(i)=''
+                        is_inserted=insert_unique(vec_ok,i)
+                     endif
+                  enddo
+                  if (get_num_elements(vec_ok) > 0) then
+                     ! Mode 1 searches above kpbl and applies its usual ascent,
+                     ! forcing, cloud-depth, and deep-top criteria to failures only.
+                     call cup_cloud_limits2(cumulus,ierrc,ierr,cap_max_increment,cap_max,heo_cup,heso_cup,qo_cup &
+                                           ,qeso_cup,po,po_cup,zo_cup,heo,hkbo,qo,qeso,entr_rate_2d,hcot,k22,kbmax &
+                                           ,klcl,kbcon,ktop,depth_neg_buoy,frh_bcon,start_level,max_ktop,zqexec &
+                                           ,ztexec,x_add_buoy,xland,cnvcf,heso,wlpool,itf,ktf,its,ite,kts,kte   &
+                                           ,var2d1,buoy_exc,kpbl,omeg,rho,t,tn_adv,qo_adv,dtime,dx                &
+                                           ,elevated_source,elevated_dq,elevated_dt,elev2_considered,elev2_probed  &
+                                           ,elev2_selected,mode2_source_selected)
+                  endif
+                  do i=its,itf
+                     if (mode3_original_ok(i)) is_inserted=insert_unique(vec_ok,i)
+                  enddo
+               endif
 
            endif
            !
@@ -2569,7 +2619,7 @@ module module_cu_gf_monan
       endif
 
       ! Count only mode-2 selected columns that survive all later rejection checks.
-      if(trim(cumulus)=='deep' .and. use_elev_conv>=2) then
+      if(trim(cumulus)=='deep' .and. use_elev_conv==2) then
          do i=its,itf
             if(mode2_source_selected(i) .and. ierr(i)==0) elev2_survived(i)=1.
          enddo
@@ -4394,8 +4444,18 @@ module module_cu_gf_monan
 
       elevated_source=.false.;elevated_dq=0.;elevated_dt=0.
       mode2_source_selected=.false.
-      ktop       (:) = kts
-      kbcon      (:) = kts
+      if (use_elev_conv == 3) then
+         ! The mode-0 accepted columns are temporarily absent from vec_ok.
+         ! Preserve their cloud limits while initializing only retry columns.
+         do vtp_index=get_num_elements(vec_ok),1,-1
+            i=get_data_value(vec_ok,vtp_index)
+            ktop(i)=kts
+            kbcon(i)=kts
+         enddo
+      else
+         ktop       (:) = kts
+         kbcon      (:) = kts
+      endif
       cap_max    (:) = cap_max_in(:) + cap_max_wlpool * (0.5*wlpool(:)**2)*pbl_ave_rho
       x_add      (:) = c_alvl*zqexec(:) + c_cp*ztexec(:) + x_add_buoy(:)
       start_level(:) = start_level_(:)
@@ -4569,7 +4629,7 @@ module module_cu_gf_monan
             ! An unsuccessful probe therefore leaves the surface path intact.
             ! The stability test targets a shallow stable layer without using
             ! a clock-hour gate; the ascent/advection test requires forcing.
-            if (use_elev_conv >= 2) then
+            if (use_elev_conv == 2) then
                do vtp_index = get_num_elements(vec_ok),1,-1
                   i = get_data_value(vec_ok,vtp_index)
                   if (ierr(i) /= 0 .or. elevated_source(i)) cycle
