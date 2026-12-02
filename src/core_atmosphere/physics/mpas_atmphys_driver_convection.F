@@ -197,12 +197,6 @@
        if(.not.allocated(rtopmdcu_p)     ) allocate(rtopmdcu_p(ims:ime,jms:jme)         )
        if(.not.allocated(rtopshcu_p)     ) allocate(rtopshcu_p(ims:ime,jms:jme)         )
        if(.not.allocated(rbotdpcu_p)     ) allocate(rbotdpcu_p(ims:ime,jms:jme)         )
-       if(.not.allocated(elev2_considered_p) ) allocate(elev2_considered_p(ims:ime,jms:jme))
-       if(.not.allocated(elev2_probed_p) ) allocate(elev2_probed_p(ims:ime,jms:jme))
-       if(.not.allocated(elev2_selected_p) ) allocate(elev2_selected_p(ims:ime,jms:jme))
-       if(.not.allocated(elev2_survived_p) ) allocate(elev2_survived_p(ims:ime,jms:jme))
-       if(.not.allocated(elev2_massflux_p) ) allocate(elev2_massflux_p(ims:ime,jms:jme))
-       if(.not.allocated(elev2_rain_p) ) allocate(elev2_rain_p(ims:ime,jms:jme))
        if(.not.allocated(v2d1_p)         ) allocate(v2d1_p(ims:ime,jms:jme)             )
        if(.not.allocated(v2d2_p)         ) allocate(v2d2_p(ims:ime,jms:jme)             )
        if(.not.allocated(lightn_dens_p)  ) allocate(lightn_dens_p(ims:ime,jms:jme)      )
@@ -507,12 +501,6 @@
        if(allocated(rtopmdcu_p)     ) deallocate(rtopmdcu_p     )
        if(allocated(rtopshcu_p)     ) deallocate(rtopshcu_p     )
        if(allocated(rbotdpcu_p)     ) deallocate(rbotdpcu_p     )
-       if(allocated(elev2_considered_p)) deallocate(elev2_considered_p)
-       if(allocated(elev2_probed_p)) deallocate(elev2_probed_p)
-       if(allocated(elev2_selected_p)) deallocate(elev2_selected_p)
-       if(allocated(elev2_survived_p)) deallocate(elev2_survived_p)
-       if(allocated(elev2_massflux_p)) deallocate(elev2_massflux_p)
-       if(allocated(elev2_rain_p)) deallocate(elev2_rain_p)
        if(allocated(v2d1_p)         ) deallocate(v2d1_p         )
        if(allocated(v2d2_p)         ) deallocate(v2d2_p         )
        if(allocated(lightn_dens_p)  ) deallocate(lightn_dens_p  )
@@ -770,9 +758,6 @@
              rmfxshcu        = rmfxshcu_p             , rtopdpcu      = rtopdpcu_p      , &
              rtopmdcu        = rtopmdcu_p             , rtopshcu      = rtopshcu_p      , &
              rbotdpcu        = rbotdpcu_p                                               , &
-             elev2_considered=elev2_considered_p,elev2_probed=elev2_probed_p, &
-             elev2_selected=elev2_selected_p,elev2_survived=elev2_survived_p, &
-             elev2_massflux=elev2_massflux_p,elev2_rain=elev2_rain_p, &
              var2d1          = v2d1_p                 , var2d2        = v2d2_p          , &               
              var3d1          = v3d1_p                                                   , &
              ids = ids , ide = ide , jds = jds , jde = jde , kds = kds , kde = kde      , &
@@ -1297,8 +1282,6 @@
 
 !local pointers:
  character(len=StrKIND),pointer:: convection_scheme
- real(kind=RKIND),dimension(:),pointer  :: acc_elev2_considered,acc_elev2_probed,acc_elev2_selected
- real(kind=RKIND),dimension(:),pointer  :: acc_elev2_survived,acc_elev2_massflux,acc_elev2_rain
  integer,dimension(:),pointer:: k22_shallow,kbcon_shallow,ktop_shallow,ktop_deep
  real(kind=RKIND),dimension(:),pointer  :: nca,cubot,cutop,cuprec,raincv,lightn_dens,sigma_deep
  real(kind=RKIND),dimension(:),pointer  :: dp_dens,sh_dens,cg_dens
@@ -1361,12 +1344,6 @@
        call mpas_pool_get_array(diag_physics,'v2d1'        ,v2d1       )
        call mpas_pool_get_array(diag_physics,'v2d2'        ,v2d2       )
        call mpas_pool_get_array(diag_physics,'lightn_dens' ,lightn_dens)
-       call mpas_pool_get_array(diag_physics,'acc_elev2_considered',acc_elev2_considered)
-       call mpas_pool_get_array(diag_physics,'acc_elev2_probed',acc_elev2_probed)
-       call mpas_pool_get_array(diag_physics,'acc_elev2_selected',acc_elev2_selected)
-       call mpas_pool_get_array(diag_physics,'acc_elev2_survived',acc_elev2_survived)
-       call mpas_pool_get_array(diag_physics,'acc_elev2_massflux',acc_elev2_massflux)
-       call mpas_pool_get_array(diag_physics,'acc_elev2_rain',acc_elev2_rain)
        call mpas_pool_get_array(diag_physics,'dp_dens'     ,dp_dens    )
        call mpas_pool_get_array(diag_physics,'sh_dens'     ,sh_dens    )
        call mpas_pool_get_array(diag_physics,'cg_dens'     ,cg_dens    )
@@ -1405,13 +1382,6 @@
        do i = its,ite
           lightn_dens(i) = lightn_dens_p(i,j)
           sigma_deep(i)  = sigma_deep_p(i,j)
-          ! Cumulative diagnostics retain every physics call between hourly outputs.
-          acc_elev2_considered(i)=acc_elev2_considered(i)+elev2_considered_p(i,j)
-          acc_elev2_probed(i)=acc_elev2_probed(i)+elev2_probed_p(i,j)
-          acc_elev2_selected(i)=acc_elev2_selected(i)+elev2_selected_p(i,j)
-          acc_elev2_survived(i)=acc_elev2_survived(i)+elev2_survived_p(i,j)
-          acc_elev2_massflux(i)=acc_elev2_massflux(i)+elev2_massflux_p(i,j)
-          acc_elev2_rain(i)=acc_elev2_rain(i)+elev2_rain_p(i,j)
           dp_dens(i)  = dp_dens_p(i,j)
           sh_dens(i)  = sh_dens_p(i,j)
           cg_dens(i)  = cg_dens_p(i,j)

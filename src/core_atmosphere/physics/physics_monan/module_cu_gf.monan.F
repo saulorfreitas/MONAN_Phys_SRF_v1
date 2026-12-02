@@ -181,7 +181,6 @@ module module_cu_gf_monan
    integer :: use_scale_dep     != 0/1:  scale dependence flag, default = 1
 
    integer :: use_elev_conv     != 0: original source; 1: current elevated fallback;
-                                !  2: EXPERIMENTAL stable-layer source competition;
                                 !  3: mode-0 cloud limits, then mode-1 retry for rejected columns;
                                 !  default = 1
 
@@ -421,9 +420,7 @@ module module_cu_gf_monan
               ,its, ite, jts, jte, kts, kte   &
               ,itimestep,mynum                &
               ,dp_dens, sh_dens, cg_dens      &
-              ,dp_ierr, sh_ierr, cg_ierr      &
-              ,elev2_considered,elev2_probed,elev2_selected &
-              ,elev2_survived,elev2_massflux,elev2_rain )
+              ,dp_ierr, sh_ierr, cg_ierr )
 
 
 ! --- vars need to be implemented
@@ -460,9 +457,6 @@ module module_cu_gf_monan
       real,dimension(ims:ime,jms:jme)         ,intent(inout):: raincv,conprr,wlpool,lightn_dens,sigma_deep
       real,dimension(ims:ime,jms:jme)         ,intent(inout):: dp_dens,sh_dens,cg_dens
       real,dimension(ims:ime,jms:jme)         ,intent(inout):: dp_ierr,sh_ierr,cg_ierr
-      ! Per-physics-call mode-2 diagnostics; driver accumulates them over time.
-      real,dimension(ims:ime,jms:jme),intent(out):: elev2_considered,elev2_probed,elev2_selected &
-                                                    ,elev2_survived,elev2_massflux,elev2_rain
 
       real,dimension(ims:ime,kms:kme,jms:jme) ,intent(inout):: rthcuten,rqvcuten,rqccuten,rqicuten &
                                                               ,rucuten,rvcuten,rbuoyxcuten,rcnvcfcuten
@@ -641,9 +635,6 @@ module module_cu_gf_monan
       !print*,"buoyx kJ/kg - Wlpool m/s",1.e-3*maxval(buoyx(its:ite,kts:kte,jts:jte)),1.e-3*minval(buoyx(its:ite,kts:kte,jts:jte))&
       !              ,maxval(wlpool(its:ite,jts:jte)),minval(wlpool(its:ite,jts:jte))
 
-      ! A zero output is required also in elev0/elev1 and disabled deep columns.
-      elev2_considered=0.;elev2_probed=0.;elev2_selected=0.
-      elev2_survived=0.;elev2_massflux=0.;elev2_rain=0.
       !-- big loop over j dimension
       j_loop: do j = jts,jtf
          JCOL = J
@@ -1109,10 +1100,6 @@ module module_cu_gf_monan
                         ,lightn_dens  (:,j)               &
                         ,var2d1       (:,j)               &
                         ,var2d2       (:,j)               &
-                        ,elev2_considered(:,j)           &
-                        ,elev2_probed(:,j)               &
-                        ,elev2_selected(:,j)             &
-                        ,elev2_survived(:,j)             &
                         )
          enddo !- plume
 
@@ -1145,7 +1132,6 @@ module module_cu_gf_monan
                rbotdpcu(i,j)   = zo(kbcon4d(i,j,deep),i)         !-- cloud base height above msl (m)
                dp_dens (i,j) = 1.0
                sigma_deep(i,j) = sigma4d(i,j,deep)
-               if(elev2_survived(i,j)>0.) elev2_massflux(i,j)=xmb4d(i,j,deep)
              endif
              if(ierr4d (i,j,mid ) == 0 ) then
                rmfxmdcu(i,j) = xmb4d(i,j,mid) 
@@ -1207,8 +1193,6 @@ module module_cu_gf_monan
             conprr(i,j)      = (cprr4d(i,j,deep) + cprr4d(i,j,mid) + cprr4d(i,j,shal))
             conprr(i,j)      = max(0.,conprr(i,j))
             raincv(i,j)      = conprr(i,j)*dt
-            ! Deep-only precipitation after the same water correction as raincv.
-            if(elev2_survived(i,j)>0.) elev2_rain(i,j)=max(0.,cprr4d(i,j,deep)*dt)
             !print*,'prec',i,conprr(i,j)*3600,fixout_qv(i)
          enddo
   
@@ -1590,7 +1574,6 @@ module module_cu_gf_monan
                      ,lightn_dens       &
                      ,var2d1            &
                      ,var2d2            &
-                     ,elev2_considered,elev2_probed,elev2_selected,elev2_survived &
                      )
       implicit none
 
@@ -1607,8 +1590,6 @@ module module_cu_gf_monan
                                                    ,subten_Q,subten_T,subten_U,subten_v
 
       real,    dimension (:)    ,intent (out  )  :: pre,sig,lightn_dens,var2d1,var2d2
-      real,    dimension (:)    ,intent (inout) :: elev2_considered,elev2_probed,elev2_selected
-      real,    dimension (:)    ,intent (inout) :: elev2_survived
       !
       ! basic environmental input
       !
@@ -1778,7 +1759,7 @@ module module_cu_gf_monan
 
       real, dimension (nmp,kts:kte,its:ite) ::  dellampqi,dellampql,dellampcf
 
-      logical :: elevated_source(its:ite),mode2_source_selected(its:ite)
+      logical :: elevated_source(its:ite)
       ! Mode 3 keeps the accepted mode-0 columns out of the elevated retry.
       logical :: mode3_candidate(its:ite),mode3_original_ok(its:ite)
       integer :: k22_environment_seed(its:ite)
@@ -1801,7 +1782,6 @@ module module_cu_gf_monan
       !-- only for debug (atmos composition)
       real, allocatable, dimension (:,:,:),save    ::   se_chem_update
 
-      if(trim(cumulus)=='deep') elev2_survived=0.
       !--only for debug
       if(p_use_gate) then
          if( .not. allocated(se_chem_update)) allocate(se_chem_update(3,kts:kte,its:ite))
@@ -1899,8 +1879,7 @@ module module_cu_gf_monan
       
       loop_entr_trigger: do i_step_ent = 1,step_ent
             
-           if (trim(cumulus) == 'deep' .and. &
-               (use_elev_conv == 1 .or. use_elev_conv == 2)) k22 = k22_environment_seed
+           if (trim(cumulus) == 'deep' .and. use_elev_conv == 1) k22 = k22_environment_seed
            elevated_source=.false.;elevated_dq=0.;elevated_dt=0.    
            !
            !---- tmp
@@ -1987,15 +1966,14 @@ module module_cu_gf_monan
            !
            !--- determine the level of convective cloud base  - kbcon, cloud top - ktop
            !
-           if( (use_elev_conv == 1 .or. use_elev_conv == 2) .and. trim(cumulus) == 'deep' ) then
+           if( use_elev_conv == 1 .and. trim(cumulus) == 'deep' ) then
                
                !--- check for elevated convection cloud base
                call cup_cloud_limits2(cumulus,ierrc,ierr,cap_max_increment,cap_max,heo_cup,heso_cup,qo_cup          &
                                      ,qeso_cup,po,po_cup,zo_cup,heo,hkbo,qo,qeso,entr_rate_2d,hcot,k22,kbmax        &
                                      ,klcl,kbcon,ktop,depth_neg_buoy,frh_bcon,start_level,max_ktop,zqexec,ztexec    &
                                      ,x_add_buoy,xland,cnvcf,heso,wlpool,itf,ktf,its,ite, kts,kte,var2d1,buoy_exc   &
-                                     ,kpbl,omeg,rho,t,tn_adv,qo_adv,dtime,dx,elevated_source,elevated_dq,elevated_dt &
-                                     ,elev2_considered,elev2_probed,elev2_selected,mode2_source_selected)
+                                     ,kpbl,omeg,rho,t,tn_adv,qo_adv,dtime,dx,elevated_source,elevated_dq,elevated_dt)
            else
                !--- original formulation
                mode3_candidate=.false.
@@ -2036,8 +2014,7 @@ module module_cu_gf_monan
                                            ,klcl,kbcon,ktop,depth_neg_buoy,frh_bcon,start_level,max_ktop,zqexec &
                                            ,ztexec,x_add_buoy,xland,cnvcf,heso,wlpool,itf,ktf,its,ite,kts,kte   &
                                            ,var2d1,buoy_exc,kpbl,omeg,rho,t,tn_adv,qo_adv,dtime,dx                &
-                                           ,elevated_source,elevated_dq,elevated_dt,elev2_considered,elev2_probed  &
-                                           ,elev2_selected,mode2_source_selected)
+                                           ,elevated_source,elevated_dq,elevated_dt)
                   endif
                   do i=its,itf
                      if (mode3_original_ok(i)) is_inserted=insert_unique(vec_ok,i)
@@ -2614,12 +2591,6 @@ module module_cu_gf_monan
          !enddo
       endif
 
-      ! Count only mode-2 selected columns that survive all later rejection checks.
-      if(trim(cumulus)=='deep' .and. use_elev_conv==2) then
-         do i=its,itf
-            if(mode2_source_selected(i) .and. ierr(i)==0) elev2_survived(i)=1.
-         enddo
-      endif
       do i=its,itf
          if(ierr(i) == 0) cycle
          kbcon(i)=kts
@@ -4390,13 +4361,10 @@ module module_cu_gf_monan
                                ,start_level_,max_ktop,zqexec,ztexec,x_add_buoy                &
                                ,xland,cnvcf,heso,wlpool,itf,ktf,its,ite,kts,kte               &
                                ,var2d1,buoy_exc,kpbl,omeg,rho,t,tn_adv,qo_adv,dtime,dx        &
-                               ,elevated_source,elevated_dq,elevated_dt &
-                               ,elev2_considered,elev2_probed,elev2_selected,mode2_source_selected)
+                               ,elevated_source,elevated_dq,elevated_dt)
       implicit none
       logical, intent(out) :: elevated_source(:)
       real, intent(out) :: elevated_dq(:),elevated_dt(:)
-      real, intent(inout) :: elev2_considered(:),elev2_probed(:),elev2_selected(:)
-      logical, intent(out) :: mode2_source_selected(:)
       character *(*)            ,intent (in   ) :: cumulus
       character(len=128)        ,intent (inout) :: ierrc(:)
       integer                   ,intent (in   ) :: itf,ktf,its,ite, kts,kte
@@ -4417,20 +4385,13 @@ module module_cu_gf_monan
                         ,tau = 200. & ! forcing time scale (sec)
                         ,g0  = 5000.*5000.     ! km^2 reference
 
-      ! EXPERIMENTAL mode 2 thresholds. They are hypotheses for a sensitivity
-      ! experiment, not calibrated constants. A low-level virtual-potential-
-      ! temperature increase is used as a physical nocturnal-stability proxy.
-      real, parameter :: elev2_min_theta_v_jump = 0.25 ! K, lowest two levels
-      real, parameter :: elev2_min_top_gain = 25.       ! hPa, when surface already passes
-
       real            :: Z_overshoot !--- height of cloud overshoot is 10% higher than the LNB.
                                      !--- Typically it can 2 - 2.5km higher, but it depends on
                                      !--- the severity of the thunderstorm.
       integer                      ::   i,k,vtp_index,loc1,next_k22
       integer, dimension (its:ite) ::   start_level
       real                         ::   dz, denom, min_deep_top, cloud_depth &
-                                       ,w_large_scale, grid_factor, mse_add  &
-                                       ,theta_v_low, theta_v_next, adv_mse_source
+                                       ,w_large_scale, grid_factor, mse_add
       real   , dimension (its:ite) ::   x_add,cap_max, local_ierr
       real   , dimension (kts:kte,its:ite) ::   h_env_eff
 
@@ -4439,7 +4400,6 @@ module module_cu_gf_monan
       real :: retry_profile(kts:kte)
 
       elevated_source=.false.;elevated_dq=0.;elevated_dt=0.
-      mode2_source_selected=.false.
       if (use_elev_conv == 3) then
          ! The mode-0 accepted columns are temporarily absent from vec_ok.
          ! Preserve their cloud limits while initializing only retry columns.
@@ -4624,77 +4584,6 @@ module module_cu_gf_monan
       if(cumulus == 'deep') then
             min_deep_top=500. ! mbar 
             if(icumulus_gf(mid) == OFF) min_deep_top=600. ! mbar            
-
-            ! EXPERIMENTAL mode 2: evaluate an elevated parcel even when the
-            ! surface parcel found a cloud base. The helper only probes an
-            ! alternative profile; it does not mutate the surface solution.
-            ! An unsuccessful probe therefore leaves the surface path intact.
-            ! The stability test targets a shallow stable layer without using
-            ! a clock-hour gate; the ascent/advection test requires forcing.
-            if (use_elev_conv == 2) then
-               do vtp_index = get_num_elements(vec_ok),1,-1
-                  i = get_data_value(vec_ok,vtp_index)
-                  if (ierr(i) /= 0 .or. elevated_source(i)) cycle
-                  elev2_considered(i)=elev2_considered(i)+1. ! Before stability/top gates.
-                  if (kts+1 > ktf .or. kbmax(i) <= kpbl(i)) cycle
-                  if (min(po(kts,i),po(kts+1,i)) <= 0.) cycle
-
-                  theta_v_low  = t(kts,i)  * (1000./po(kts,i))**(c_rgas/c_cp) &
-                                 * (1. + 0.61*qo(kts,i))
-                  theta_v_next = t(kts+1,i)* (1000./po(kts+1,i))**(c_rgas/c_cp) &
-                                 * (1. + 0.61*qo(kts+1,i))
-                  if (theta_v_next-theta_v_low < elev2_min_theta_v_jump) cycle
-                  elev2_probed(i)=elev2_probed(i)+1. ! Helper is about to run.
-
-                  ! The layer-mean source search tolerates broad MSE maxima;
-                  ! mode 1 keeps its original strict local-maximum search.
-                  call retry_elevated_after_code33(kts,kte,ktf,kpbl(i),kbmax(i), &
-                       z_cup(:,i),po_cup(:,i),h_env_eff(:,i),heso_cup(:,i), &
-                       heo_cup(:,i),entr_rate_2d(:,i), &
-                       c_alvl*(qo_adv(:,i)-qo(:,i))+c_cp*(tn_adv(:,i)-t(:,i)), &
-                       c_alvl*zqexec(i)+c_cp*ztexec(i)+x_add_buoy(i), &
-                       dx(i),dtime,min_deep_top,min_cloud_depth, &
-                       retry_accepted,retry_reason,retry_source,retry_base, &
-                       retry_top,retry_profile,use_layer_mean_source=.true.)
-                  if (.not.retry_accepted) cycle
-
-                  w_large_scale = -(omeg(max(retry_source-1,kts),i,1) &
-                                     +omeg(retry_source,i,1) &
-                                     +omeg(min(retry_source+1,kte),i,1)) &
-                                    /(3.*c_grav*max(rho(retry_source,i),1.e-6))
-                  adv_mse_source = c_alvl*(qo_adv(retry_source,i)-qo(retry_source,i)) &
-                                   +c_cp*(tn_adv(retry_source,i)-t(retry_source,i))
-                  if (w_large_scale < w_large_scale_lim .and. &
-                      wlpool(i) < w_large_scale_lim .and. adv_mse_source <= 0.) cycle
-
-                  ! Select at most one source. A surface solution that already
-                  ! passes the deep-top tests is retained unless the elevated
-                  ! candidate reaches at least 25 hPa higher. The rest of the
-                  ! unchanged scheme still decides whether this plume survives.
-                  cloud_depth=po_cup(kbcon(i),i)-po_cup(ktop(i),i)
-                  if (po_cup(ktop(i),i) <= min_deep_top .and. &
-                      cloud_depth >= min_cloud_depth) then
-                     if (po_cup(retry_top,i) > &
-                         po_cup(ktop(i),i)-elev2_min_top_gain) cycle
-                  endif
-
-                  start_level(i)=retry_source
-                  start_level_(i)=retry_source
-                  k22(i)=retry_source
-                  grid_factor=max(dx(i)*dx(i),g0)/g0-1.
-                  elevated_dq(i)=(qo_adv(retry_source,i)-qo(retry_source,i)) &
-                                 *grid_factor*tau/dtime
-                  elevated_dt(i)=(tn_adv(retry_source,i)-t(retry_source,i)) &
-                                 *grid_factor*tau/dtime
-                  elevated_source(i)=.true.
-                  elev2_selected(i)=elev2_selected(i)+1. ! Mode-2 competition won.
-                  mode2_source_selected(i)=.true.
-                  hkbo(i)=retry_profile(retry_source)
-                  kbcon(i)=retry_base;ktop(i)=retry_top
-                  hcot(kts:ktf,i)=retry_profile(kts:ktf)
-                  local_ierr(i)=2. ! Do not probe the same column again at code 33.
-               enddo
-            endif
 
             do vtp_index = get_num_elements(vec_ok),1,-1 ; i = get_data_value(vec_ok,vtp_index)            
                cloud_depth =  po_cup(kbcon(i),i)-po_cup(ktop(i),i)
@@ -6704,6 +6593,13 @@ module module_cu_gf_monan
          open (nlunit,file=fn_nml,status='old',form='formatted')
          read (nlunit,nml=GF_NML)
          close(nlunit)
+      endif
+
+      ! Option 2 has been removed. Reject stale namelists rather than silently
+      ! running the original cloud-limit branch under an unsupported flag.
+      if (use_elev_conv /= 0 .and. use_elev_conv /= 1 .and. use_elev_conv /= 3) then
+         if (mynum == local_io_node) write (6, *) 'Unsupported use_elev_conv: ', use_elev_conv
+         error stop 'use_elev_conv must be 0, 1, or 3'
       endif
 
       if(present(config_gf_cporg)) then
@@ -12772,8 +12668,7 @@ module module_cu_gf_monan
 ! This helper is independent of module globals and uses the caller's real kind.
 subroutine retry_elevated_after_code33(kts,kte,ktf,kpbl,kbmax,z,p,h_env,h_sat, &
     h_source,entr,adv_mse,base_excess,dx,dtime,p_top_limit,depth_limit, &
-    accepted,reason,source_out,kbcon_out,ktop_out,h_probe_out, &
-    use_layer_mean_source)
+    accepted,reason,source_out,kbcon_out,ktop_out,h_probe_out)
   implicit none
   integer,intent(in) :: kts,kte,ktf,kpbl,kbmax
   real,intent(in) :: z(kts:kte),p(kts:kte),h_env(kts:kte),h_sat(kts:kte)
@@ -12782,9 +12677,6 @@ subroutine retry_elevated_after_code33(kts,kte,ktf,kpbl,kbmax,z,p,h_env,h_sat, &
   logical,intent(out) :: accepted
   integer,intent(out) :: reason,source_out,kbcon_out,ktop_out
   real,intent(out) :: h_probe_out(kts:kte)
-  ! Optional mode 2 search. Omitting this argument preserves mode 1 behavior.
-  logical,optional,intent(in) :: use_layer_mean_source
-  logical :: layer_mean_source
   integer :: k,ks,base,top,first,last
   real :: best,excess,dz,denom,grid_factor
   real,parameter :: tau=200.,g0=5000.*5000.
@@ -12798,27 +12690,13 @@ subroutine retry_elevated_after_code33(kts,kte,ktf,kpbl,kbmax,z,p,h_env,h_sat, &
   ! Same search interval and strict interior-maximum rule as local_max.
   first=max(kts,kpbl+1);last=min(kte,kbmax+1)
   ks=0;best=-huge(1.)
-  layer_mean_source=.false.
-  if (present(use_layer_mean_source)) layer_mean_source=use_layer_mean_source
-  if (layer_mean_source) then
-     ! EXPERIMENTAL mode 2: choose the largest three-level mean MSE above
-     ! the diagnosed PBL. This also permits a broad or flat source maximum.
-     ! The original strict-peak search below is unchanged for mode 1.
-     do k=max(first,kts+1),min(last,ktf-1,kte-1)
-        excess=(h_source(k-1)+h_source(k)+h_source(k+1))/3.
-        if (excess>best) then
-           ks=k;best=excess
+  do k=first+1,last-1
+     if (h_source(k)>h_source(k-1) .and. h_source(k)>h_source(k+1)) then
+        if (h_source(k)>best) then
+           ks=k;best=h_source(k)
         endif
-     enddo
-  else
-     do k=first+1,last-1
-        if (h_source(k)>h_source(k-1) .and. h_source(k)>h_source(k+1)) then
-           if (h_source(k)>best) then
-              ks=k;best=h_source(k)
-           endif
-        endif
-     enddo
-  endif
+     endif
+  enddo
   if (ks==0) then
      reason=334;return
   endif

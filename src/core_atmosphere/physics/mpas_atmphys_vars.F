@@ -387,8 +387,6 @@
     cin_p,          &!
     v2d1_p,         &
     v2d2_p,         &
-    elev2_considered_p,elev2_probed_p,elev2_selected_p, &
-    elev2_survived_p,elev2_massflux_p,elev2_rain_p, &
     rmfxdpcu_p,     &!
     rmfxdncu_p,     &!
     rmfxmdcu_p,     &
