@@ -181,7 +181,8 @@ module module_cu_gf_monan
    integer :: use_scale_dep     != 0/1:  scale dependence flag, default = 1
 
    integer :: use_elev_conv     != 0: original source; 1: current elevated fallback;
-                                !  3: mode-0 cloud limits, then mode-1 retry for rejected columns;
+                                !  3: mode-0 cloud limits, then elevated retry for rejected
+                                !     columns only where the lowest-layer theta_v gradient is positive;
                                 !  default = 1
 
    integer :: dicycle           != 0/1/2:  diurnal cycle closure, default = 1
@@ -1971,7 +1972,7 @@ module module_cu_gf_monan
                                      ,qeso_cup,po,po_cup,zo_cup,heo,hkbo,qo,qeso,entr_rate_2d,hcot,k22,kbmax        &
                                      ,klcl,kbcon,ktop,depth_neg_buoy,frh_bcon,start_level,max_ktop,zqexec,ztexec    &
                                      ,x_add_buoy,xland,cnvcf,heso,wlpool,itf,ktf,its,ite, kts,kte,var2d1,buoy_exc   &
-                                     ,kpbl,omeg,rho,t,tn_adv,qo_adv,dtime,dx,elevated_source,elevated_dq,elevated_dt)
+                                     ,kpbl,omeg,rho,t,tn,tn_adv,qo_adv,dtime,dx,elevated_source,elevated_dq,elevated_dt)
            else
                !--- original formulation
                call cup_cloud_limits (cumulus,ierrc,ierr,cap_max_increment,cap_max,heo_cup,heso_cup,qo_cup       &
@@ -4318,7 +4319,7 @@ module module_cu_gf_monan
                                ,k22,kbmax,klcl,kbcon,ktop,depth_neg_buoy,frh                  &
                                ,start_level_,max_ktop,zqexec,ztexec,x_add_buoy                &
                                ,xland,cnvcf,heso,wlpool,itf,ktf,its,ite,kts,kte               &
-                               ,var2d1,buoy_exc,kpbl,omeg,rho,t,tn_adv,qo_adv,dtime,dx        &
+                               ,var2d1,buoy_exc,kpbl,omeg,rho,t,tn,tn_adv,qo_adv,dtime,dx     &
                                ,elevated_source,elevated_dq,elevated_dt)
       implicit none
       logical, intent(out) :: elevated_source(:)
@@ -4334,7 +4335,7 @@ module module_cu_gf_monan
       real,    dimension (:)    ,intent (in   ) :: cap_max_in,cap_inc,xland,wlpool
       real,    dimension (:)    ,intent (in   ) :: zqexec,ztexec,x_add_buoy,dx
       real,    dimension (:)    ,intent (inout) :: hkbo,depth_neg_buoy,frh,var2d1
-      real,    dimension (:,:)  ,intent (in   ) :: entr_rate_2d,cnvcf,rho,t,tn_adv,qo_adv
+      real,    dimension (:,:)  ,intent (in   ) :: entr_rate_2d,cnvcf,rho,t,tn,tn_adv,qo_adv
       real,    dimension (:,:)  ,intent (inout) :: hcot
       real,    dimension (:,:,:),intent (in   ) :: omeg
 
@@ -4350,6 +4351,7 @@ module module_cu_gf_monan
       integer, dimension (its:ite) ::   start_level
       real                         ::   dz, denom, min_deep_top, cloud_depth &
                                        ,w_large_scale, grid_factor, mse_add
+      real                         ::   theta_v_low, theta_v_above, dtheta_v_dz
       real   , dimension (its:ite) ::   x_add,cap_max, local_ierr
       real   , dimension (kts:kte,its:ite) ::   h_env_eff
       ! Mode 3 retries only columns that entered and failed the mode-0 test.
@@ -4381,6 +4383,19 @@ module module_cu_gf_monan
                mode3_original_ok(i)=.true.
                is_removed=remove(vec_ok,i)
             else if (ierr(i) > 0) then
+               ! Restrict mode 3 to a stable near-surface boundary layer.
+               ! po is in hPa; tn and qo describe the projected environment.
+               ! A positive lowest-layer virtual-potential-temperature gradient
+               ! identifies stable stratification without using local time.
+               if (ktf <= kts) cycle
+               dz=z_cup(kts+1,i)-z_cup(kts,i)
+               if (dz <= 0. .or. po(kts,i) <= 0. .or. po(kts+1,i) <= 0.) cycle
+               theta_v_low=tn(kts,i)*(1000./po(kts,i))**(c_rgas/c_cp) &
+                            *(1.+c_retv*qo(kts,i))
+               theta_v_above=tn(kts+1,i)*(1000./po(kts+1,i))**(c_rgas/c_cp) &
+                              *(1.+c_retv*qo(kts+1,i))
+               dtheta_v_dz=(theta_v_above-theta_v_low)/dz
+               if (.not.(dtheta_v_dz > 0.)) cycle
                ierr(i)=0
                ierrc(i)=''
                is_inserted=insert_unique(vec_ok,i)
