@@ -180,9 +180,9 @@ module module_cu_gf_monan
 
    integer :: use_scale_dep     != 0/1:  scale dependence flag, default = 1
 
-   integer :: use_elev_conv     != 0: original source; 1: current elevated fallback;
-                                !  3: mode-0 cloud limits, then mode-1 retry for rejected columns;
-                                !  default = 1
+   integer :: use_elev_conv     != 0: original source;
+                                !  3: original cloud limits, then elevated retry for rejected columns;
+                                !  default = 0
 
    integer :: dicycle           != 0/1/2:  diurnal cycle closure, default = 1
                                 != 2 use not as a closure, but as a trigger function
@@ -1759,8 +1759,7 @@ module module_cu_gf_monan
 
       real, dimension (nmp,kts:kte,its:ite) ::  dellampqi,dellampql,dellampcf
 
-      logical :: elevated_source(its:ite)
-      integer :: k22_environment_seed(its:ite)
+      logical :: elevated_source(its:ite),cloud_limits_candidate(its:ite)
       real :: elevated_dq(its:ite),elevated_dt(its:ite)
       real :: zq_source(its:ite),zt_source(its:ite)
 
@@ -1872,12 +1871,8 @@ module module_cu_gf_monan
       !
       step_ent = 1;   if(entr_rate_input < 0.0) step_ent = 2 
 
-      !--- each entrainment trial must start from the same environmental source.
-      k22_environment_seed=k22
-      
       loop_entr_trigger: do i_step_ent = 1,step_ent
             
-           if (trim(cumulus) == 'deep' .and. use_elev_conv == 1) k22 = k22_environment_seed
            elevated_source=.false.;elevated_dq=0.;elevated_dt=0.    
            !
            !---- tmp
@@ -1964,21 +1959,31 @@ module module_cu_gf_monan
            !
            !--- determine the level of convective cloud base  - kbcon, cloud top - ktop
            !
-           if( (use_elev_conv == 1 .or. use_elev_conv == 3) .and. trim(cumulus) == 'deep' ) then
-               
-               !--- mode 1 checks elevated sources; mode 3 first runs original cloud limits
-               call cup_cloud_limits2(cumulus,ierrc,ierr,cap_max_increment,cap_max,heo_cup,heso_cup,qo_cup          &
-                                     ,qeso_cup,po,po_cup,zo_cup,heo,hkbo,qo,qeso,entr_rate_2d,hcot,k22,kbmax        &
-                                     ,klcl,kbcon,ktop,depth_neg_buoy,frh_bcon,start_level,max_ktop,zqexec,ztexec    &
-                                     ,x_add_buoy,xland,cnvcf,heso,wlpool,itf,ktf,its,ite, kts,kte,var2d1,buoy_exc   &
-                                     ,kpbl,omeg,rho,t,tn_adv,qo_adv,dtime,dx,elevated_source,elevated_dq,elevated_dt)
-           else
-               !--- original formulation
-               call cup_cloud_limits (cumulus,ierrc,ierr,cap_max_increment,cap_max,heo_cup,heso_cup,qo_cup       &
-                                     ,qeso_cup,po,po_cup,zo_cup,heo,hkbo,qo,qeso,entr_rate_2d,hcot,k22,kbmax     &
-                                     ,klcl,kbcon,ktop,depth_neg_buoy,frh_bcon,start_level,max_ktop,zqexec,ztexec &
-                                     ,x_add_buoy,xland,cnvcf,heso,wlpool,itf,ktf,its,ite, kts,kte,var2d1,buoy_exc)
+           !--- Remember which columns entered the original test. Failed columns
+           !--- are removed from vec_ok by cup_cloud_limits, but mode 3
+           !--- may retry only those columns, not failures from earlier stages.
+           cloud_limits_candidate=.false.
+           if (use_elev_conv == 3 .and. trim(cumulus) == 'deep') then
+              do vtp_index=get_num_elements(vec_ok),1,-1
+                 i=get_data_value(vec_ok,vtp_index)
+                 cloud_limits_candidate(i)=.true.
+              enddo
+           endif
 
+           !--- original formulation
+           call cup_cloud_limits (cumulus,ierrc,ierr,cap_max_increment,cap_max,heo_cup,heso_cup,qo_cup       &
+                                 ,qeso_cup,po,po_cup,zo_cup,heo,hkbo,qo,qeso,entr_rate_2d,hcot,k22,kbmax     &
+                                 ,klcl,kbcon,ktop,depth_neg_buoy,frh_bcon,start_level,max_ktop,zqexec,ztexec &
+                                 ,x_add_buoy,xland,cnvcf,heso,wlpool,itf,ktf,its,ite, kts,kte,var2d1,buoy_exc)
+
+           if (use_elev_conv == 3 .and. trim(cumulus) == 'deep') then
+              !--- retry only original-test failures; keep original successes
+              call cup_cloud_limits2(cumulus,ierrc,ierr,cap_max_increment,cap_max,heo_cup,heso_cup,qo_cup          &
+                                    ,qeso_cup,po,po_cup,zo_cup,heo,hkbo,qo,qeso,entr_rate_2d,hcot,k22,kbmax        &
+                                    ,klcl,kbcon,ktop,depth_neg_buoy,frh_bcon,start_level,max_ktop,zqexec,ztexec    &
+                                    ,x_add_buoy,xland,cnvcf,heso,wlpool,itf,ktf,its,ite, kts,kte,var2d1,buoy_exc   &
+                                    ,kpbl,omeg,rho,t,tn_adv,qo_adv,dtime,dx,elevated_source,elevated_dq,elevated_dt &
+                                    ,cloud_limits_candidate)
            endif
            !
       enddo loop_entr_trigger
@@ -4319,9 +4324,10 @@ module module_cu_gf_monan
                                ,start_level_,max_ktop,zqexec,ztexec,x_add_buoy                &
                                ,xland,cnvcf,heso,wlpool,itf,ktf,its,ite,kts,kte               &
                                ,var2d1,buoy_exc,kpbl,omeg,rho,t,tn_adv,qo_adv,dtime,dx        &
-                               ,elevated_source,elevated_dq,elevated_dt)
+                               ,elevated_source,elevated_dq,elevated_dt,cloud_limits_candidate)
       implicit none
       logical, intent(out) :: elevated_source(:)
+      logical, intent(in) :: cloud_limits_candidate(its:ite)
       real, intent(out) :: elevated_dq(:),elevated_dt(:)
       character *(*)            ,intent (in   ) :: cumulus
       character(len=128)        ,intent (inout) :: ierrc(:)
@@ -4346,62 +4352,46 @@ module module_cu_gf_monan
       real            :: Z_overshoot !--- height of cloud overshoot is 10% higher than the LNB.
                                      !--- Typically it can 2 - 2.5km higher, but it depends on
                                      !--- the severity of the thunderstorm.
-      integer                      ::   i,k,vtp_index,loc1,next_k22
+      integer                      ::   i,k,vtp_index,loc1
       integer, dimension (its:ite) ::   start_level
       real                         ::   dz, denom, min_deep_top, cloud_depth &
                                        ,w_large_scale, grid_factor, mse_add
       real   , dimension (its:ite) ::   x_add,cap_max, local_ierr
       real   , dimension (kts:kte,its:ite) ::   h_env_eff
-      ! Mode 3 retries only columns that entered and failed the mode-0 test.
-      logical :: mode3_candidate(its:ite),mode3_original_ok(its:ite)
+      ! The original test ran in CUP_GF; retry only its failed candidates.
+      logical :: original_ok(its:ite)
 
       logical :: retry_accepted
       integer :: retry_reason,retry_source,retry_base,retry_top
       real :: retry_profile(kts:kte)
 
       elevated_source=.false.;elevated_dq=0.;elevated_dt=0.
-      if (use_elev_conv == 3) then
-         mode3_candidate=.false.
-         mode3_original_ok=.false.
-         ! Earlier failures were already removed and are not retried here.
-         do vtp_index=get_num_elements(vec_ok),1,-1
-            i=get_data_value(vec_ok,vtp_index)
-            mode3_candidate(i)=.true.
-         enddo
-         call cup_cloud_limits(cumulus,ierrc,ierr,cap_inc,cap_max_in,heo_cup,heso_cup,qo_cup &
-                               ,qeso_cup,po,po_cup,z_cup,heo,hkbo,qo,qeso,entr_rate_2d,hcot &
-                               ,k22,kbmax,klcl,kbcon,ktop,depth_neg_buoy,frh             &
-                               ,start_level_,max_ktop,zqexec,ztexec,x_add_buoy           &
-                               ,xland,cnvcf,heso,wlpool,itf,ktf,its,ite,kts,kte        &
-                               ,var2d1,buoy_exc)
-         do i=its,itf
-            if (.not.mode3_candidate(i)) cycle
-            if (ierr(i) == 0) then
-               ! Keep mode-0 successes out of the elevated retry.
-               mode3_original_ok(i)=.true.
-               is_removed=remove(vec_ok,i)
-            else if (ierr(i) > 0) then
-               ierr(i)=0
-               ierrc(i)=''
-               is_inserted=insert_unique(vec_ok,i)
-            endif
-         enddo
-         if (get_num_elements(vec_ok) == 0) then
-            do i=its,itf
-               if (mode3_original_ok(i)) is_inserted=insert_unique(vec_ok,i)
-            enddo
-            return
+      original_ok=.false.
+      ! cup_cloud_limits removed its failures from vec_ok. Keep its successes
+      ! unchanged while mode 3 tests only those failed columns.
+      do i=its,itf
+         if (.not.cloud_limits_candidate(i)) cycle
+         if (ierr(i) == 0) then
+            original_ok(i)=.true.
+            is_removed=remove(vec_ok,i)
+         else if (ierr(i) > 0) then
+            ierr(i)=0
+            ierrc(i)=''
+            is_inserted=insert_unique(vec_ok,i)
          endif
-         ! Preserve mode-0 cloud limits and reset only columns being retried.
-         do vtp_index=get_num_elements(vec_ok),1,-1
-            i=get_data_value(vec_ok,vtp_index)
-            ktop(i)=kts
-            kbcon(i)=kts
+      enddo
+      if (get_num_elements(vec_ok) == 0) then
+         do i=its,itf
+            if (original_ok(i)) is_inserted=insert_unique(vec_ok,i)
          enddo
-      else
-         ktop       (:) = kts
-         kbcon      (:) = kts
+         return
       endif
+      ! Reset cloud limits only for columns entering the retry.
+      do vtp_index=get_num_elements(vec_ok),1,-1
+         i=get_data_value(vec_ok,vtp_index)
+         ktop(i)=kts
+         kbcon(i)=kts
+      enddo
       cap_max    (:) = cap_max_in(:) + cap_max_wlpool * (0.5*wlpool(:)**2)*pbl_ave_rho
       x_add      (:) = c_alvl*zqexec(:) + c_cp*ztexec(:) + x_add_buoy(:)
       start_level(:) = start_level_(:)
@@ -4414,58 +4404,12 @@ module module_cu_gf_monan
            h_env_eff(:,:) = heo(:,:)
       endif
       !
-      !--- Determine the level of convective cloud base  - kbcon - for near surface air parcels
-      !
-      loop0: do vtp_index = get_num_elements(vec_ok),1,-1 ; i = get_data_value(vec_ok,vtp_index)
-         if (use_elev_conv == 3) then
-            ! Mode 0 has already searched the near-surface/PBL sources.
-            ! Enter directly into mode 1's elevated search (loop10).
-            ierr(i)=3
-            cycle loop0
-         endif
-         hcot(kts:start_level(i),i) = hkbo(i) ! assumed no entrainment between kts:start_level(i)
-
-         loop1:  do while(ierr(i) == 0)
-            ! Each source parcel gets an independent cloud-base search.
-            ! A failed previous source must not force this source to fail.
-            next_k22 = 0
-
-            kbcon(i)=start_level(i)
-            do k=start_level(i)+1, ktf
-               dz        = z_cup(k,i)-z_cup(k-1,i)
-               denom     = 1.+0.5*entr_rate_2d(k-1,i)*dz
-               hcot(k,i) = ( (1.-0.5*entr_rate_2d(k-1,i)*dz)*hcot      (k-1,i)     &
-                                   + entr_rate_2d(k-1,i)*dz *h_env_eff (k-1,i) ) / denom
-               
-               if(k==start_level(i)+1) hcot(k,i) = hcot(k,i) + x_add(i)*entr_rate_2d(k-1,i)*dz/denom
-            enddo
-            
-            loop2: do while (hcot(kbcon(i),i) < heso_cup(kbcon(i),i))                      
-                      kbcon(i) = kbcon(i) + 1
-                      if(kbcon(i) > kpbl(i)) then 
-                         next_k22 = 1 ; exit loop2
-                      endif
-            enddo loop2
-      
-            if(next_k22 == 0) cycle loop0
-            
-            start_level(i)=start_level(i)+1
-            
-            if( start_level(i) > kpbl(i) ) then
-                  ierr(i)=3
-                  ierrc(i)="could not find reasonable kbcon in cup_kbcon : above kpbl"
-                  exit loop1
-            endif            
-
-            !- if am here -> kbcon not found for air parcels from k22 level and inside the PBL
-            k22(i)=k22(i)+1
-            !- get new hkbo
-            call get_cloud_bc(cumulus,ave_layer,kts,kte,ktf,xland(i),po(kts:kte,i),heo_cup (kts:kte,i) &
-                             ,hkbo (i),k22(i),x_add(i))
-            hcot(start_level(i),i)=hkbo (i)
-
-         enddo loop1
-      enddo loop0
+      ! The original routine has already exhausted near-surface and PBL sources.
+      ! Tag only its rejected candidates for the elevated search below.
+      do vtp_index=get_num_elements(vec_ok),1,-1
+         i=get_data_value(vec_ok,vtp_index)
+         ierr(i)=3
+      enddo
 
       !
       !--- Determine the level of convective cloud base (kbcon) for elevated convection
@@ -4636,11 +4580,9 @@ module module_cu_gf_monan
       where (ierr/=0)
          elevated_source=.false.;elevated_dq=0.;elevated_dt=0.
       endwhere
-      if (use_elev_conv == 3) then
-         do i=its,itf
-            if (mode3_original_ok(i)) is_inserted=insert_unique(vec_ok,i)
-         enddo
-      endif
+      do i=its,itf
+         if (original_ok(i)) is_inserted=insert_unique(vec_ok,i)
+      enddo
    end subroutine cup_cloud_limits2
    !------------------------------------------------------------------------------------
    subroutine cup_cloud_limits(cumulus,ierrc,ierr,cap_inc,cap_max_in,heo_cup,heso_cup,qo_cup &
@@ -6592,9 +6534,9 @@ module module_cu_gf_monan
 
       ! Option 2 has been removed. Reject stale namelists rather than silently
       ! running the original cloud-limit branch under an unsupported flag.
-      if (use_elev_conv /= 0 .and. use_elev_conv /= 1 .and. use_elev_conv /= 3) then
+      if (use_elev_conv /= 0 .and. use_elev_conv /= 3) then
          if (mynum == local_io_node) write (6, *) 'Unsupported use_elev_conv: ', use_elev_conv
-         error stop 'use_elev_conv must be 0, 1, or 3'
+         error stop 'use_elev_conv must be 0 or 3'
       endif
 
       if(present(config_gf_cporg)) then
@@ -9111,7 +9053,7 @@ module module_cu_gf_monan
       
       dicycle           = 2 
       cum_t_star        = (/1., -99., -99./)
-      use_elev_conv     = 1
+      use_elev_conv     = 0
       downdraft         = 1   
       use_rebcb         = 1 
       irainevap         = 0
