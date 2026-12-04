@@ -180,9 +180,7 @@ module module_cu_gf_monan
 
    integer :: use_scale_dep     != 0/1:  scale dependence flag, default = 1
 
-   integer :: use_elev_conv     != 0: original source; 1: current elevated fallback;
-                                !  3: original cloud limits with above-PBL sources permitted
-                                !     only where the lowest-layer theta_v gradient is positive;
+   integer :: use_elev_conv     != 0: original source; 1: elevated fallback;
                                 !  default = 1
 
    integer :: dicycle           != 0/1/2:  diurnal cycle closure, default = 1
@@ -1761,11 +1759,9 @@ module module_cu_gf_monan
       real, dimension (nmp,kts:kte,its:ite) ::  dellampqi,dellampql,dellampcf
 
       logical :: elevated_source(its:ite)
-      logical :: stable_bl(its:ite)
       integer :: k22_environment_seed(its:ite)
       real :: elevated_dq(its:ite),elevated_dt(its:ite)
       real :: zq_source(its:ite),zt_source(its:ite)
-      real :: theta_v_low,theta_v_above,dtheta_v_dz
 
       !-- atmos composition arrays
       real, dimension (: )   ,intent (in)    ::   fscav   !(mtp )  
@@ -1866,26 +1862,10 @@ module module_cu_gf_monan
       call get_partition_liq_ice(ierr,tn,z1,zo_cup,po_cup,p_liq_ice,melting_layer &
                                 ,itf,ktf,its,ite,kts,kte,cumulus)
       !
-      !--- For mode 3, allow an above-PBL source only with a positive
-      !--- virtual-potential-temperature gradient in the lowest model layer.
-      stable_bl=.false.
-      if (use_elev_conv == 3 .and. trim(cumulus) == 'deep' .and. ktf > kts) then
-         do i=its,itf
-            dz=zo_cup(kts+1,i)-zo_cup(kts,i)
-            if (dz <= 0. .or. po(kts,i) <= 0. .or. po(kts+1,i) <= 0.) cycle
-            theta_v_low=tn(kts,i)*(1000./po(kts,i))**(c_rgas/c_cp) &
-                         *(1.+c_retv*qo(kts,i))
-            theta_v_above=tn(kts+1,i)*(1000./po(kts+1,i))**(c_rgas/c_cp) &
-                           *(1.+c_retv*qo(kts+1,i))
-            dtheta_v_dz=(theta_v_above-theta_v_low)/dz
-            stable_bl(i)=(dtheta_v_dz > 0.)
-         enddo
-      endif
-      !
       !--- get several indexes
       !
       call get_kbmax_kdet_k22(cumulus,itf,ktf,its,ite,kts,kte,ierr,ierrc,z1,zo_cup,heo_cup&
-                             ,depth_min,z_detr,zkbmax,kbmax,kdet,k22,kstabm,kpbl,stable_bl)
+                             ,depth_min,z_detr,zkbmax,kbmax,kdet,k22,kstabm)
       !
       !--- define entrainment/detrainment profiles for updrafts
       !
@@ -1983,15 +1963,14 @@ module module_cu_gf_monan
            !
            !--- determine the level of convective cloud base  - kbcon, cloud top - ktop
            !
-           if( (use_elev_conv == 1 .or. use_elev_conv == 3) .and. trim(cumulus) == 'deep' ) then
+           if( use_elev_conv == 1 .and. trim(cumulus) == 'deep' ) then
                
-               !--- mode 1 checks elevated sources; mode 3 gates above-PBL sources by stability
+               !--- mode 1 checks elevated sources
                call cup_cloud_limits2(cumulus,ierrc,ierr,cap_max_increment,cap_max,heo_cup,heso_cup,qo_cup          &
                                      ,qeso_cup,po,po_cup,zo_cup,heo,hkbo,qo,qeso,entr_rate_2d,hcot,k22,kbmax        &
                                      ,klcl,kbcon,ktop,depth_neg_buoy,frh_bcon,start_level,max_ktop,zqexec,ztexec    &
                                      ,x_add_buoy,xland,cnvcf,heso,wlpool,itf,ktf,its,ite, kts,kte,var2d1,buoy_exc   &
-                                     ,kpbl,omeg,rho,t,tn_adv,qo_adv,dtime,dx,elevated_source,elevated_dq,elevated_dt &
-                                     ,stable_bl)
+                                     ,kpbl,omeg,rho,t,tn_adv,qo_adv,dtime,dx,elevated_source,elevated_dq,elevated_dt)
            else
                !--- original formulation
                call cup_cloud_limits (cumulus,ierrc,ierr,cap_max_increment,cap_max,heo_cup,heso_cup,qo_cup       &
@@ -4339,10 +4318,9 @@ module module_cu_gf_monan
                                ,start_level_,max_ktop,zqexec,ztexec,x_add_buoy                &
                                ,xland,cnvcf,heso,wlpool,itf,ktf,its,ite,kts,kte               &
                                ,var2d1,buoy_exc,kpbl,omeg,rho,t,tn_adv,qo_adv,dtime,dx        &
-                               ,elevated_source,elevated_dq,elevated_dt,stable_bl)
+                               ,elevated_source,elevated_dq,elevated_dt)
       implicit none
       logical, intent(out) :: elevated_source(:)
-      logical, intent(in) :: stable_bl(its:ite)
       real, intent(out) :: elevated_dq(:),elevated_dt(:)
       character *(*)            ,intent (in   ) :: cumulus
       character(len=128)        ,intent (inout) :: ierrc(:)
@@ -4373,58 +4351,13 @@ module module_cu_gf_monan
                                        ,w_large_scale, grid_factor, mse_add
       real   , dimension (its:ite) ::   x_add,cap_max, local_ierr
       real   , dimension (kts:kte,its:ite) ::   h_env_eff
-      ! Mode 3 retries only columns that entered and failed the mode-0 test.
-      logical :: mode3_candidate(its:ite),mode3_original_ok(its:ite)
-
       logical :: retry_accepted
       integer :: retry_reason,retry_source,retry_base,retry_top
       real :: retry_profile(kts:kte)
 
       elevated_source=.false.;elevated_dq=0.;elevated_dt=0.
-      if (use_elev_conv == 3) then
-         mode3_candidate=.false.
-         mode3_original_ok=.false.
-         ! Earlier failures were already removed and are not retried here.
-         do vtp_index=get_num_elements(vec_ok),1,-1
-            i=get_data_value(vec_ok,vtp_index)
-            mode3_candidate(i)=.true.
-         enddo
-         call cup_cloud_limits(cumulus,ierrc,ierr,cap_inc,cap_max_in,heo_cup,heso_cup,qo_cup &
-                               ,qeso_cup,po,po_cup,z_cup,heo,hkbo,qo,qeso,entr_rate_2d,hcot &
-                               ,k22,kbmax,klcl,kbcon,ktop,depth_neg_buoy,frh             &
-                               ,start_level_,max_ktop,zqexec,ztexec,x_add_buoy           &
-                               ,xland,cnvcf,heso,wlpool,itf,ktf,its,ite,kts,kte        &
-                               ,var2d1,buoy_exc,kpbl,stable_bl)
-         do i=its,itf
-            if (.not.mode3_candidate(i)) cycle
-            if (ierr(i) == 0) then
-               ! Keep original-test successes out of the elevated retry.
-               mode3_original_ok(i)=.true.
-               is_removed=remove(vec_ok,i)
-            else if (ierr(i) > 0) then
-               ! Only stable columns may retry a source above the PBL.
-               if (.not.stable_bl(i)) cycle
-               ierr(i)=0
-               ierrc(i)=''
-               is_inserted=insert_unique(vec_ok,i)
-            endif
-         enddo
-         if (get_num_elements(vec_ok) == 0) then
-            do i=its,itf
-               if (mode3_original_ok(i)) is_inserted=insert_unique(vec_ok,i)
-            enddo
-            return
-         endif
-         ! Preserve original-test cloud limits and reset only columns being retried.
-         do vtp_index=get_num_elements(vec_ok),1,-1
-            i=get_data_value(vec_ok,vtp_index)
-            ktop(i)=kts
-            kbcon(i)=kts
-         enddo
-      else
-         ktop       (:) = kts
-         kbcon      (:) = kts
-      endif
+      ktop       (:) = kts
+      kbcon      (:) = kts
       cap_max    (:) = cap_max_in(:) + cap_max_wlpool * (0.5*wlpool(:)**2)*pbl_ave_rho
       x_add      (:) = c_alvl*zqexec(:) + c_cp*ztexec(:) + x_add_buoy(:)
       start_level(:) = start_level_(:)
@@ -4440,12 +4373,6 @@ module module_cu_gf_monan
       !--- Determine the level of convective cloud base  - kbcon - for near surface air parcels
       !
       loop0: do vtp_index = get_num_elements(vec_ok),1,-1 ; i = get_data_value(vec_ok,vtp_index)
-         if (use_elev_conv == 3) then
-            ! Mode 0 has already searched the near-surface/PBL sources.
-            ! Enter directly into mode 1's elevated search (loop10).
-            ierr(i)=3
-            cycle loop0
-         endif
          hcot(kts:start_level(i),i) = hkbo(i) ! assumed no entrainment between kts:start_level(i)
 
          loop1:  do while(ierr(i) == 0)
@@ -4659,11 +4586,6 @@ module module_cu_gf_monan
       where (ierr/=0)
          elevated_source=.false.;elevated_dq=0.;elevated_dt=0.
       endwhere
-      if (use_elev_conv == 3) then
-         do i=its,itf
-            if (mode3_original_ok(i)) is_inserted=insert_unique(vec_ok,i)
-         enddo
-      endif
    end subroutine cup_cloud_limits2
    !------------------------------------------------------------------------------------
    subroutine cup_cloud_limits(cumulus,ierrc,ierr,cap_inc,cap_max_in,heo_cup,heso_cup,qo_cup &
@@ -4671,13 +4593,11 @@ module module_cu_gf_monan
                               ,k22,kbmax,klcl,kbcon,ktop,depth_neg_buoy,frh                  &
                               ,start_level_,max_ktop,zqexec,ztexec,x_add_buoy                &
                               ,xland,cnvcf,heso,wlpool,itf,ktf,its,ite,kts,kte               &
-                              ,var2d1,buoy_exc,kpbl,stable_bl)
+                              ,var2d1,buoy_exc)
       implicit none
       character *(*)            ,intent (in   ) :: cumulus
       character(len=128)        ,intent (inout) :: ierrc(:)
       integer                   ,intent (in   ) :: itf,ktf,its,ite, kts,kte
-      integer, optional         ,intent (in   ) :: kpbl(:)
-      logical, optional         ,intent (in   ) :: stable_bl(its:ite)
       integer, dimension (:)    ,intent (in   ) :: kbmax,start_level_,max_ktop
       integer, dimension (:)    ,intent (inout) :: kbcon,ierr,ktop,klcl,k22
       real,    dimension (:,:)  ,intent (in   ) :: heo_cup,heso_cup,po_cup,z_cup,heo &
@@ -4780,13 +4700,6 @@ module module_cu_gf_monan
             !
             !- if am here -> kbcon not found for air parcels from k22 level
             k22(i)=k22(i)+1
-            if (present(stable_bl) .and. present(kpbl)) then
-               if (.not.stable_bl(i) .and. k22(i) > kpbl(i)) then
-                  ierr(i)=3 ; is_removed=remove(vec_ok,i)
-                  ierrc(i)='upper-level source requires stable boundary layer'
-                  cycle loop0
-               endif
-            endif
             !--- increase capmax
             !cap_max(i)=cap_max(i)+cap_inc(i)
             !cap_max(i)=cap_max_in(i)+0.5*wlpool(i)**2
@@ -6622,11 +6535,10 @@ module module_cu_gf_monan
          close(nlunit)
       endif
 
-      ! Option 2 has been removed. Reject stale namelists rather than silently
-      ! running the original cloud-limit branch under an unsupported flag.
-      if (use_elev_conv /= 0 .and. use_elev_conv /= 1 .and. use_elev_conv /= 3) then
+      ! Reject unsupported modes rather than silently using the mode-0 branch.
+      if (use_elev_conv /= 0 .and. use_elev_conv /= 1) then
          if (mynum == local_io_node) write (6, *) 'Unsupported use_elev_conv: ', use_elev_conv
-         error stop 'use_elev_conv must be 0, 1, or 3'
+         error stop 'use_elev_conv must be 0 or 1'
       endif
 
       if(present(config_gf_cporg)) then
@@ -7135,13 +7047,11 @@ module module_cu_gf_monan
    !---------------------------------------------------------------------------------------------------
    subroutine get_kbmax_kdet_k22(cumulus,itf,ktf,its,ite,kts,kte,ierr,ierrc,z1 &
                                 ,zo_cup,heo_cup,depth_min,z_detr,zkbmax&
-                                ,kbmax,kdet,k22,kstabm,kpbl,stable_bl)
+                                ,kbmax,kdet,k22,kstabm)
       implicit none
       character*(*), intent (in)                   :: cumulus
       character*(*), intent (inout), dimension(:)  :: ierrc
       integer  ,intent (in   )                 :: itf,ktf, its,ite, kts,kte
-      integer  ,intent (in   ), dimension(:)   :: kpbl
-      logical  ,intent (in   )                 :: stable_bl(its:ite)
       real     ,intent (inout)                 :: z_detr,zkbmax,depth_min
       integer  ,intent (inout), dimension(:)   :: ierr
       real     ,intent (in   ), dimension(:)   :: z1
@@ -7150,7 +7060,7 @@ module module_cu_gf_monan
       integer  ,intent (out  ), dimension(:)   :: kbmax,kdet,k22,kstabm
       
       !-local vars
-      integer :: i,k,start_k22,source_top,vtp_index,k23
+      integer :: i,k,start_k22,vtp_index,k23
 
        
       kbmax  (:) = kts
@@ -7201,18 +7111,7 @@ module module_cu_gf_monan
       do vtp_index = get_num_elements(vec_ok),1,-1
          i = get_data_value(vec_ok,vtp_index)
 
-         source_top=kbmax(i)+1
-         if (use_elev_conv == 3 .and. cumulus == 'deep' .and. .not.stable_bl(i)) then
-            ! An unstable column never searches for an above-PBL source.
-            source_top=min(kpbl(i),kbmax(i))
-         endif
-         if (source_top < start_k22) then
-            ierr(i)=2
-            ierrc(i)='no near-surface source below PBL for mode 3'
-            is_removed=remove(vec_ok,i)
-            cycle
-         endif
-         k22(i)=maxloc(heo_cup(start_k22:source_top,i),1)+start_k22-1
+         k22(i)=maxloc(heo_cup(start_k22:kbmax(i)+1,i),1)+start_k22-1
          !k23   =maxloc(heo_cup(k22(i)+1 :kbmax(i)+1,i),1)+k22(i)
          !print*,'maxloc k22',k22(i),k23
          k22(i)=max(k22(i),start_k22)
