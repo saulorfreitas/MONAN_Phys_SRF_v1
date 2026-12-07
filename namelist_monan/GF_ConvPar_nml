@@ -21,6 +21,8 @@
  
   use_elev_conv     = 1,                    !- elevated fallback (0 selects original cloud limits)
 
+  night_cp_trigger  = .false.,  ! .true. relaxes error 24 for eligible land columns at 18-06 local solar time
+
   use_sub3d         = 0,
   use_scale_dep     = 1,           != 0/1: turn ON/OFF the scale dependence approach
   sig_factor        = 0.3,         != exponential factor for the sigma determination (orig = 0.1)

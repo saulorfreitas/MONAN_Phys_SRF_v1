@@ -2769,6 +2769,19 @@
                 <var name="acc_elev2_rain" type="real" dimensions="nCells Time" units="mm"
                      description="sum of deep convective rain from accepted mode-2 columns" packages="cu_gf_monan_in"/>
 
+                <var name="acc_night_cp_err24" type="real" dimensions="nCells Time" units="1"
+                     description="nighttime land deep candidates that would receive error 24 under the control" packages="cu_gf_monan_in"/>
+                <var name="acc_night_cp_eligible" type="real" dimensions="nCells Time" units="1"
+                     description="control error-24 candidates that satisfy both cold-pool thresholds" packages="cu_gf_monan_in"/>
+                <var name="acc_night_cp_active" type="real" dimensions="nCells Time" units="1"
+                     description="eligible candidates with a final active deep plume after the nocturnal trigger" packages="cu_gf_monan_in"/>
+                <var name="acc_night_cp_buoy" type="real" dimensions="nCells Time" units="J kg^{-1}"
+                     description="sum of x_add_buoy at eligible decisions" packages="cu_gf_monan_in"/>
+                <var name="acc_night_cp_lift" type="real" dimensions="nCells Time" units="m s^{-1}"
+                     description="sum of gust-front wlpool at eligible decisions" packages="cu_gf_monan_in"/>
+                <var name="acc_night_cp_k22" type="real" dimensions="nCells Time" units="1"
+                     description="sum of parcel source level k22 at eligible decisions" packages="cu_gf_monan_in"/>
+
                 <var name="acc_dp_dens" type="real" dimensions="nCells Time" units=""
                       description="accumulated number of times deep convection was activated"
                       packages="cu_gf_monan_in"/>

@@ -183,6 +183,14 @@ module module_cu_gf_monan
    integer :: use_elev_conv     != 0: original source; 1: elevated fallback;
                                 !  default = 1
 
+   ! With mode 1 and dicycle=2, diagnose the night trigger in both paired runs.
+   logical :: night_cp_trigger = .false.
+   type, public :: night_cp_event
+      logical :: control_reject = .false.
+      integer :: source_level = 0      ! k22 > 0 only for eligible columns
+      real :: buoyancy = 0., lift = 0. ! values at the error-24 decision
+   end type night_cp_event
+
    integer :: dicycle           != 0/1/2:  diurnal cycle closure, default = 1
                                 != 2 use not as a closure, but as a trigger function
 
@@ -419,7 +427,7 @@ module module_cu_gf_monan
               ,its, ite, jts, jte, kts, kte   &
               ,itimestep,mynum                &
               ,dp_dens, sh_dens, cg_dens      &
-              ,dp_ierr, sh_ierr, cg_ierr )
+              ,dp_ierr, sh_ierr, cg_ierr, utc_hour, night_events )
 
 
 ! --- vars need to be implemented
@@ -441,6 +449,10 @@ module module_cu_gf_monan
                                                            ,itimestep, mynum
       integer, dimension(ims:ime,jms:jme)     ,intent(in):: kpbl
 
+      ! Optional arguments preserve the stand-alone GF driver interface.
+      real, optional, intent(in) :: utc_hour
+      type(night_cp_event), optional, intent(out) :: night_events(its:ite,jts:jte)
+      type(night_cp_event) :: row_events(its:ite)
       real                                    ,intent(in):: dt, confrq
       real, dimension(ims:ime,jms:jme)        ,intent(in):: areaCell,dx_p,lats,lons
       real, dimension(ims:ime,jms:jme)        ,intent(in):: sflux_r,sflux_t,topt,xland,temp2m
@@ -575,6 +587,8 @@ module module_cu_gf_monan
       !print*,'mpas v ', maxval(abs(rvcuten(its:ite,kts:kte,jts:jte))),mynum
       !print*,'================================================================'
 
+      if (night_cp_trigger .and. .not.present(utc_hour)) error stop 'night_cp_trigger requires model UTC hour'
+      if (present(night_events)) night_events = night_cp_event()
       !--- these arrays must be reset every timestep.
          ierr4d         = 0      
          jmin4d         = kts
@@ -963,6 +977,7 @@ module module_cu_gf_monan
          !
          !------ CALL CUMULUS PARAMETERIZATION
          !
+         row_events = night_cp_event()
          do ii_plume = 1, maxiens
 
             if(ii_plume == 1) then
@@ -1099,8 +1114,9 @@ module module_cu_gf_monan
                         ,lightn_dens  (:,j)               &
                         ,var2d1       (:,j)               &
                         ,var2d2       (:,j)               &
-                        )
+                        ,utc_hour, row_events )
          enddo !- plume
+         if (present(night_events)) night_events(:,j) = row_events
 
          !--- reset ierr4d to value different of zero in case the correspondent
          !--- plume (shalllow, congestus, deep) was not actually used
@@ -1572,12 +1588,14 @@ module module_cu_gf_monan
                      !- for debug/diag
                      ,lightn_dens       &
                      ,var2d1            &
-                     ,var2d2            &
+                     ,var2d2, utc_hour, row_events &
                      )
       implicit none
 
       character*(*),intent(in) :: cumulus
       integer      ,intent(in) :: itf,ktf,its,ite,kts,kte,ichoice,mtp
+      real, optional, intent(in) :: utc_hour
+      type(night_cp_event), intent(inout) :: row_events(its:ite)
       integer      ,intent(inout),  dimension (:) ::   kpbl
       !
       ! outtem = output temp tendency (per s)
@@ -2128,7 +2146,8 @@ module module_cu_gf_monan
       if( dicycle >= 0 .and. cumulus == 'deep') &  
       call dicycle_closure_trigger(aa1_bl,aa1,t,tn,q,qo,dtime,po_cup,zo_cup,us,vs              &
                                   ,klcl,kpbl,kbcon,ktop,ierr,ierrc,itf,ktf,its,ite, kts,kte    & 
-                                  ,xland,tau_bl,tau_ecmwf,t_star,cumulus,z1,x_add_buoy,ierr_24 )
+                                  ,xland,tau_bl,tau_ecmwf,t_star,cumulus,z1,x_add_buoy,ierr_24 &
+                                  ,utc_hour,xlons,wlpool,k22,row_events )
       !
       !-- apply combined closures Adv_trigger + dicycle_trigger 
       !
@@ -6515,7 +6534,7 @@ module module_cu_gf_monan
          ,output_sound,use_pass_cloudvol,use_lcl_ctrl_entr,use_rhu_ctrl_entr      &
          ,cum_min_cloud_depth,use_sub3d,cum_fr_min_entr,use_shear_ctrl_entr       &
          ,use_cwv_ctrl_entr,adv_trigger,dcape_threshold                           &
-         ,cum_min_up_cld_frc,use_elev_conv
+         ,cum_min_up_cld_frc,use_elev_conv,night_cp_trigger
 
       if(present(IO_NODE)) then 
          local_io_node = IO_NODE
@@ -6553,6 +6572,9 @@ module module_cu_gf_monan
          !   add_coldpool_trig = 2
          !   use_memory        = 222
          endif
+      endif
+      if (night_cp_trigger .and. (use_elev_conv /= 1 .or. dicycle /= 2 .or. convection_tracer /= 1)) then
+         error stop 'night_cp_trigger requires use_elev_conv=1, dicycle=2 and the cold-pool tracer'
       endif
       if(present(config_gf_pcvol)) then
          if(config_gf_pcvol == 0) then
@@ -6596,6 +6618,7 @@ module module_cu_gf_monan
          print*, 'cap_maxs           ' , real(cap_maxs           ,4)
          print*, 'moist_trigger      ' , moist_trigger
          print*, 'use_elev_conv      ' , use_elev_conv
+         print*, 'night_cp_trigger   ' , night_cp_trigger
          print*, 'tau_deep,tau_mid   ' , real(tau_deep,4),real(tau_mid,4)
          print*, 'sgs_w_timescale    ' , sgs_w_timescale
          print*, 'convection_tracer  ' , convection_tracer
@@ -9056,6 +9079,7 @@ module module_cu_gf_monan
       dicycle           = 2 
       cum_t_star        = (/1., -99., -99./)
       use_elev_conv     = 1
+      night_cp_trigger  = .false.
       downdraft         = 1   
       use_rebcb         = 1 
       irainevap         = 0
@@ -11586,7 +11610,8 @@ module module_cu_gf_monan
 !---------------------------------------------------------------------------------------------!
       subroutine dicycle_closure_trigger(aa1_bl,aa1,t,tn,q,qo,dtime,po_cup,zo_cup,us,vs          &
                                        ,klcl,kpbl,kbcon,ktop,ierr,ierrc,itf,ktf,its,ite, kts,kte & 
-                                       ,xland,tau_bl,tau_ecmwf,t_star,cumulus,z1,x_add_buoy,ierr_24)
+                                       ,xland,tau_bl,tau_ecmwf,t_star,cumulus,z1,x_add_buoy,ierr_24 &
+                                       ,utc_hour,xlons,wlpool,k22,row_events)
           implicit none
           character*(*), intent (in)              :: cumulus
           integer      , intent (in)              :: itf,ktf,its,ite, kts,kte
@@ -11598,7 +11623,15 @@ module module_cu_gf_monan
           ! input and output
           character*(*), dimension(:) ,intent(inout) :: ierrc
           integer,       dimension(:) ,intent(inout) :: ierr,ierr_24
-          real,          dimension(:) ,intent(out  ) :: aa1_bl,tau_bl
+          ! reset_1d initializes aa1_bl before this routine accumulates into it.
+          real, dimension(:), intent(inout) :: aa1_bl
+          real, dimension(:), intent(out) :: tau_bl
+          real, optional, intent(in) :: utc_hour
+          real, intent(in) :: xlons(its:), wlpool(:)
+          integer, intent(in) :: k22(its:)
+          type(night_cp_event), intent(inout) :: row_events(its:ite)
+          real :: local_hour
+          logical :: check_night_cp
           !
           !  local variables in this routine
           integer                               ::    i,k,vtp_index
@@ -11632,10 +11665,26 @@ module module_cu_gf_monan
           enddo
              
           if( dicycle == 2 .or. dicycle == 5 ) then
+                check_night_cp = present(utc_hour) .and. dicycle == 2 .and. use_elev_conv == 1 .and. convection_tracer == 1
                 ierr_24 = -99
                 do vtp_index = get_num_elements(vec_ok),1,-1
                    i = get_data_value(vec_ok,vtp_index)
                    if(( aa1(i) - aa1_bl(i) < 0.0 ) .and. ( x_add_buoy(i) < 4.*mx_buoy1 )) then
+                      ! Test only candidates the control would reject. Earlier parcel
+                      ! and cloud-depth checks have already selected the deep candidates.
+                      if (check_night_cp .and. xland(i) < 0.5) then
+                         local_hour = modulo(utc_hour + xlons(i)/15., 24.)
+                         if (local_hour >= 18. .or. local_hour < 6.) then
+                            row_events(i)%control_reject = .true.
+                            ! Half the existing buoyancy threshold, with gust-front lift.
+                            if (x_add_buoy(i) >= 2.*mx_buoy1 .and. wlpool(i) >= 0.01) then
+                               row_events(i)%source_level = k22(i)
+                               row_events(i)%buoyancy = x_add_buoy(i)
+                               row_events(i)%lift = wlpool(i)
+                               if (night_cp_trigger) cycle  ! proceed to the existing closures
+                            endif
+                         endif
+                      endif
                       ierr_24(i)=24
                       if(dicycle == 2) then 
                          ierr(i)=24   ;ierrc(i)='deep: aa1-aa1bl<zero .and. x_add_buoy(i)<4*mx_buoy1'

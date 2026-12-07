@@ -26,7 +26,7 @@
                             , initModConvParGF                    &
                             , tau_ocea_cp, tau_land_cp            &
                             , mx_buoy1, mx_buoy2                  &
-                            , satur_spec_hum
+                            , satur_spec_hum, night_cp_event
  use mpas_atm_dimensions, only : nVertLevels
  use mpas_dmpar, only : IO_NODE
  implicit none
@@ -636,6 +636,7 @@
 !=================================================================================================================
  subroutine driver_convection(itimestep,configs,mesh,sfc_input,diag_physics,tend_physics,diag,dminfo,its,ite &
                              ,exchange_halo_group,block,state,time_lev)
+ use mpas_timekeeping, only: mpas_get_clock_time, mpas_get_time, MPAS_NOW
 !=================================================================================================================
 
 !input arguments:
@@ -661,6 +662,11 @@
 
  integer:: i,j
  integer:: icount,initflag
+ integer:: utc_h,utc_m,utc_s,sec_num,sec_den,clock_status
+ real(kind=RKIND):: utc_hour
+ type(night_cp_event), allocatable :: night_events(:,:)
+ real(kind=RKIND), pointer :: acc_night_cp_err24(:), acc_night_cp_eligible(:), acc_night_cp_active(:)
+ real(kind=RKIND), pointer :: acc_night_cp_buoy(:), acc_night_cp_lift(:), acc_night_cp_k22(:)
 
  real(kind=RKIND):: dx
 
@@ -720,6 +726,14 @@
 
     case ("cu_gf_monan")
        call mpas_timer_start('Grell-Freitas-MONAN')
+       ! Read absolute model time at the GF call, including on warm restarts.
+       call mpas_get_time(mpas_get_clock_time(block%domain%clock,MPAS_NOW), H=utc_h, M=utc_m, S=utc_s, &
+                          S_n=sec_num, S_d=sec_den, ierr=clock_status)
+       if (clock_status /= 0) error stop 'Invalid model clock in GF convection'
+       utc_hour = utc_h + utc_m/60._RKIND + utc_s/3600._RKIND
+       ! The bundled ESMF clock may use 0/0 for an integral second.
+       if (sec_den > 0) utc_hour = utc_hour + real(sec_num,RKIND)/sec_den/3600._RKIND
+       allocate(night_events(its:ite,jts:jte))
        call cu_gf_monan_driver(                                                           &
              dt              = dt_dyn                 , confrq        = dt_cu           , &
              dx_p            = dx_p                   , areaCell      = area_p          , &
@@ -767,7 +781,28 @@
              dp_dens         = dp_dens_p              , sh_dens       = sh_dens_p        ,&
              cg_dens         = cg_dens_p                                                 ,&                  
              dp_ierr         = dp_ierr_p              , sh_ierr       = sh_ierr_p        ,&
-             cg_ierr         = cg_ierr_p                                                 )                  
+             cg_ierr         = cg_ierr_p              , utc_hour       = utc_hour         ,&
+             night_events    = night_events )
+
+       ! Accumulate each decision once per GF call so hourly output includes all substeps.
+       call mpas_pool_get_array(diag_physics,'acc_night_cp_err24',acc_night_cp_err24)
+       call mpas_pool_get_array(diag_physics,'acc_night_cp_eligible',acc_night_cp_eligible)
+       call mpas_pool_get_array(diag_physics,'acc_night_cp_active',acc_night_cp_active)
+       call mpas_pool_get_array(diag_physics,'acc_night_cp_buoy',acc_night_cp_buoy)
+       call mpas_pool_get_array(diag_physics,'acc_night_cp_lift',acc_night_cp_lift)
+       call mpas_pool_get_array(diag_physics,'acc_night_cp_k22',acc_night_cp_k22)
+       do j = jts,jte
+          do i = its,ite
+             if (.not.night_events(i,j)%control_reject) cycle
+             acc_night_cp_err24(i) = acc_night_cp_err24(i) + 1
+             if (night_events(i,j)%source_level <= 0) cycle
+             acc_night_cp_eligible(i) = acc_night_cp_eligible(i) + 1
+             acc_night_cp_buoy(i) = acc_night_cp_buoy(i) + night_events(i,j)%buoyancy
+             acc_night_cp_lift(i) = acc_night_cp_lift(i) + night_events(i,j)%lift
+             acc_night_cp_k22(i) = acc_night_cp_k22(i) + night_events(i,j)%source_level
+             if (dp_ierr_p(i,j) == 0) acc_night_cp_active(i) = acc_night_cp_active(i) + 1
+          enddo
+       enddo
 
        call mpas_timer_stop('Grell-Freitas-MONAN')
 
