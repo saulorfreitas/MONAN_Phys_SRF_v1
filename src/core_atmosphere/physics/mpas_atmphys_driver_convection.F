@@ -737,6 +737,7 @@
  type(night_cp_event), allocatable :: night_events(:,:)
  real(kind=RKIND), pointer :: acc_night_cp_err24(:), acc_night_cp_eligible(:), acc_night_cp_active(:)
  real(kind=RKIND), pointer :: acc_night_cp_buoy(:), acc_night_cp_lift(:), acc_night_cp_k22(:)
+ real(kind=RKIND), pointer :: acc_night_cp_cin(:), acc_night_edge_cin(:), acc_night_edge_lift_energy(:)
 
  real(kind=RKIND):: dx
 
@@ -908,15 +909,21 @@
        call mpas_pool_get_array(diag_physics,'acc_night_cp_buoy',acc_night_cp_buoy)
        call mpas_pool_get_array(diag_physics,'acc_night_cp_lift',acc_night_cp_lift)
        call mpas_pool_get_array(diag_physics,'acc_night_cp_k22',acc_night_cp_k22)
+       call mpas_pool_get_array(diag_physics,'acc_night_cp_cin',acc_night_cp_cin)
+       call mpas_pool_get_array(diag_physics,'acc_night_edge_cin',acc_night_edge_cin)
+       call mpas_pool_get_array(diag_physics,'acc_night_edge_lift_energy',acc_night_edge_lift_energy)
        do j = jts,jte
           do i = its,ite
              if (.not.night_events(i,j)%control_reject) cycle
              acc_night_cp_err24(i) = acc_night_cp_err24(i) + 1
+             acc_night_edge_cin(i) = acc_night_edge_cin(i) + night_events(i,j)%inhibition
+             acc_night_edge_lift_energy(i) = acc_night_edge_lift_energy(i) + night_events(i,j)%lift_energy
              if (night_events(i,j)%source_level <= 0) cycle
              acc_night_cp_eligible(i) = acc_night_cp_eligible(i) + 1
              acc_night_cp_buoy(i) = acc_night_cp_buoy(i) + night_events(i,j)%buoyancy
              acc_night_cp_lift(i) = acc_night_cp_lift(i) + night_events(i,j)%lift
              acc_night_cp_k22(i) = acc_night_cp_k22(i) + night_events(i,j)%source_level
+             acc_night_cp_cin(i) = acc_night_cp_cin(i) + night_events(i,j)%inhibition
              if (dp_ierr_p(i,j) == 0) acc_night_cp_active(i) = acc_night_cp_active(i) + 1
           enddo
        enddo

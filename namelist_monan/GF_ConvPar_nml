@@ -22,6 +22,7 @@
   use_elev_conv     = 1,                    !- elevated fallback (0 selects original cloud limits)
 
   night_cp_location = 0,        ! 0: local wlpool; 1: first warm-side neighbor of an approaching front
+  night_cp_warm_gate = 0,       ! 1: donor lift energy must overcome receiver CIN (requires location=1)
   night_cp_trigger  = .false.,  ! .true. relaxes error 24 for eligible land columns at 18-06 local solar time
 
   use_sub3d         = 0,

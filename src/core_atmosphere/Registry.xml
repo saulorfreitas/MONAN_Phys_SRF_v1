@@ -899,6 +899,9 @@
                <var name="acc_night_cp_buoy" packages="cu_gf_monan_in"/>
                <var name="acc_night_cp_lift" packages="cu_gf_monan_in"/>
                <var name="acc_night_cp_k22" packages="cu_gf_monan_in"/>
+               <var name="acc_night_cp_cin" packages="cu_gf_monan_in"/>
+               <var name="acc_night_edge_cin" packages="cu_gf_monan_in"/>
+               <var name="acc_night_edge_lift_energy" packages="cu_gf_monan_in"/>
                <var name="vcpool" packages="cu_gf_monan_in"/>
                <var name="sub3d_rthcuten" packages="cu_gf_monan_in"/>
                <var name="sub3d_rqvcuten" packages="cu_gf_monan_in"/>
@@ -2821,6 +2824,12 @@
                      description="sum of gust-front wlpool at eligible decisions" packages="cu_gf_monan_in"/>
                 <var name="acc_night_cp_k22" type="real" dimensions="nCells Time" units="1"
                      description="sum of parcel source level k22 at eligible decisions" packages="cu_gf_monan_in"/>
+                <var name="acc_night_cp_cin" type="real" dimensions="nCells Time" units="J kg^{-1}"
+                     description="sum of receiver CIN magnitude at eligible decisions" packages="cu_gf_monan_in"/>
+                <var name="acc_night_edge_cin" type="real" dimensions="nCells Time" units="J kg^{-1}"
+                     description="sum of receiver CIN magnitude at nighttime control error-24 decisions" packages="cu_gf_monan_in"/>
+                <var name="acc_night_edge_lift_energy" type="real" dimensions="nCells Time" units="J kg^{-1}"
+                     description="sum of one-half donor wlpool squared at nighttime control error-24 decisions" packages="cu_gf_monan_in"/>
 
                 <var name="acc_dp_dens" type="real" dimensions="nCells Time" units=""
                       description="accumulated number of times deep convection was activated"
