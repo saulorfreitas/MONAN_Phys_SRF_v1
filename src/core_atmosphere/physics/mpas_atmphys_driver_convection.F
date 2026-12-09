@@ -729,7 +729,7 @@
  real(kind=RKIND):: local_hour
  real(kind=RKIND), allocatable :: warm_lift(:,:),normal_speed(:)
  integer, allocatable :: donor_id(:)
- integer, pointer :: neighbors(:,:),edge_count(:),ids(:),nCells
+ integer, pointer :: neighbors(:,:),edge_count(:),mesh_cell_ids(:),nCells
  real(kind=RKIND), pointer :: lat(:),lon(:),snapshot(:,:)
  integer, pointer :: last_donor(:),last_receiver(:),last_step(:),last_source(:),last_active(:),last_ierr(:)
  real(kind=RKIND), pointer :: last_speed(:),candidates(:),early_fail(:),would_reject(:)
@@ -811,7 +811,7 @@
           normal_speed=0
           call mpas_pool_get_array(mesh,'cellsOnCell',neighbors)
           call mpas_pool_get_array(mesh,'nEdgesOnCell',edge_count)
-          call mpas_pool_get_array(mesh,'indexToCellID',ids)
+          call mpas_pool_get_array(mesh,'indexToCellID',mesh_cell_ids)
           call mpas_pool_get_dimension(mesh,'nCells',nCells)
           call mpas_pool_get_array(mesh,'latCell',lat)
           call mpas_pool_get_array(mesh,'lonCell',lon)
@@ -820,7 +820,7 @@
              local_hour=modulo(utc_hour+xlon_p(i,jts)/15._RKIND,24._RKIND)
              if (local_hour>=6 .and. local_hour<18) cycle
              if (xland_p(i,jts)>=1.5_RKIND) cycle
-             call select_warm_donor(i,neighbors(1:edge_count(i),i),ids,lat,lon,snapshot(:,1:nCells), &
+             call select_warm_donor(i,neighbors(1:edge_count(i),i),mesh_cell_ids,lat,lon,snapshot(:,1:nCells), &
                   u_p(i,2,jts),v_p(i,2,jts),donor_id(i),normal_speed(i),warm_lift(i,jts))
           enddo
        endif
@@ -894,7 +894,7 @@
              if (night_events(i,jts)%control_reject) would_reject(i)=would_reject(i)+1
              last_step(i)=itimestep
              last_donor(i)=donor_id(i)
-             last_receiver(i)=ids(i)
+             last_receiver(i)=mesh_cell_ids(i)
              last_speed(i)=normal_speed(i)
              last_source(i)=night_events(i,jts)%gate_source
              last_ierr(i)=dp_ierr_p(i,jts)
