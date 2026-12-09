@@ -881,27 +881,6 @@
                <var name="umcl" packages="cu_gf_monan_in"/>
                <var name="vmcl" packages="cu_gf_monan_in"/>
                <var name="wlpool" packages="cu_gf_monan_in"/>
-               <var name="u_gustfront" packages="cu_gf_monan_in"/>
-               <var name="v_gustfront" packages="cu_gf_monan_in"/>
-               <var name="night_edge_donor_id" packages="cu_gf_monan_in"/>
-               <var name="night_edge_receiver_id" packages="cu_gf_monan_in"/>
-               <var name="night_edge_step" packages="cu_gf_monan_in"/>
-               <var name="night_edge_k22" packages="cu_gf_monan_in"/>
-               <var name="night_edge_active" packages="cu_gf_monan_in"/>
-               <var name="night_edge_ierr" packages="cu_gf_monan_in"/>
-               <var name="night_edge_speed" packages="cu_gf_monan_in"/>
-               <var name="acc_night_edge_candidate" packages="cu_gf_monan_in"/>
-               <var name="acc_night_edge_err24" packages="cu_gf_monan_in"/>
-               <var name="acc_night_edge_pre24" packages="cu_gf_monan_in"/>
-               <var name="acc_night_cp_err24" packages="cu_gf_monan_in"/>
-               <var name="acc_night_cp_eligible" packages="cu_gf_monan_in"/>
-               <var name="acc_night_cp_active" packages="cu_gf_monan_in"/>
-               <var name="acc_night_cp_buoy" packages="cu_gf_monan_in"/>
-               <var name="acc_night_cp_lift" packages="cu_gf_monan_in"/>
-               <var name="acc_night_cp_k22" packages="cu_gf_monan_in"/>
-               <var name="acc_night_cp_cin" packages="cu_gf_monan_in"/>
-               <var name="acc_night_edge_cin" packages="cu_gf_monan_in"/>
-               <var name="acc_night_edge_lift_energy" packages="cu_gf_monan_in"/>
                <var name="vcpool" packages="cu_gf_monan_in"/>
                <var name="sub3d_rthcuten" packages="cu_gf_monan_in"/>
                <var name="sub3d_rqvcuten" packages="cu_gf_monan_in"/>
@@ -2790,28 +2769,6 @@
                 <var name="acc_elev2_rain" type="real" dimensions="nCells Time" units="mm"
                      description="sum of deep convective rain from accepted mode-2 columns" packages="cu_gf_monan_in"/>
 
-                <var name="night_cp_snapshot" type="real" dimensions="THREE nCells Time" units="m s^{-1}"
-                     description="pre-call wlpool and east/north gust-front velocity for one-layer halo exchange" packages="cu_gf_monan_in"/>
-                <var name="night_edge_donor_id" type="integer" dimensions="nCells Time" units="1" default_value="0"
-                     description="Last warm-side candidate: global donor cell ID" packages="cu_gf_monan_in"/>
-                <var name="night_edge_receiver_id" type="integer" dimensions="nCells Time" units="1" default_value="0"
-                     description="Last warm-side candidate: global receiver cell ID" packages="cu_gf_monan_in"/>
-                <var name="night_edge_step" type="integer" dimensions="nCells Time" units="1" default_value="0"
-                     description="Last warm-side candidate: model timestep" packages="cu_gf_monan_in"/>
-                <var name="night_edge_k22" type="integer" dimensions="nCells Time" units="1" default_value="0"
-                     description="Last warm-side candidate: receiving parcel source level on reaching the deep diurnal check, otherwise zero" packages="cu_gf_monan_in"/>
-                <var name="night_edge_active" type="integer" dimensions="nCells Time" units="1" default_value="0"
-                     description="Last warm-side candidate: one for an eligible final deep activation" packages="cu_gf_monan_in"/>
-                <var name="night_edge_ierr" type="integer" dimensions="nCells Time" units="1" default_value="0"
-                     description="Last warm-side candidate: final deep error code" packages="cu_gf_monan_in"/>
-                <var name="night_edge_speed" type="real" dimensions="nCells Time" units="m s^{-1}" default_value="0"
-                     description="Last warm-side candidate: outward front speed relative to receiver level-2 wind" packages="cu_gf_monan_in"/>
-                <var name="acc_night_edge_candidate" type="real" dimensions="nCells Time" units="1" default_value="0"
-                     description="all nocturnal land receiving cells with an approaching front" packages="cu_gf_monan_in"/>
-                <var name="acc_night_edge_err24" type="real" dimensions="nCells Time" units="1"
-                     description="warm receivers that meet the control error-24 rejection condition" packages="cu_gf_monan_in"/>
-                <var name="acc_night_edge_pre24" type="real" dimensions="nCells Time" units="1" default_value="0"
-                     description="warm receivers that did not reach the deep diurnal check" packages="cu_gf_monan_in"/>
                 <var name="acc_night_cp_err24" type="real" dimensions="nCells Time" units="1"
                      description="nighttime land deep candidates that would receive error 24 under the control" packages="cu_gf_monan_in"/>
                 <var name="acc_night_cp_eligible" type="real" dimensions="nCells Time" units="1"
@@ -2824,12 +2781,6 @@
                      description="sum of gust-front wlpool at eligible decisions" packages="cu_gf_monan_in"/>
                 <var name="acc_night_cp_k22" type="real" dimensions="nCells Time" units="1"
                      description="sum of parcel source level k22 at eligible decisions" packages="cu_gf_monan_in"/>
-                <var name="acc_night_cp_cin" type="real" dimensions="nCells Time" units="J kg^{-1}"
-                     description="sum of receiver CIN magnitude at eligible decisions" packages="cu_gf_monan_in"/>
-                <var name="acc_night_edge_cin" type="real" dimensions="nCells Time" units="J kg^{-1}"
-                     description="sum of receiver CIN magnitude at nighttime control error-24 decisions" packages="cu_gf_monan_in"/>
-                <var name="acc_night_edge_lift_energy" type="real" dimensions="nCells Time" units="J kg^{-1}"
-                     description="sum of one-half donor wlpool squared at nighttime control error-24 decisions" packages="cu_gf_monan_in"/>
 
                 <var name="acc_dp_dens" type="real" dimensions="nCells Time" units=""
                       description="accumulated number of times deep convection was activated"

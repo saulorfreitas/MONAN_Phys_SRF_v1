@@ -180,8 +180,6 @@ module mpas_atm_halos
          call mpas_dmpar_exch_group_add_field(domain, 'physics:cuten', 'rvcuten', timeLevel=1, haloLayers=(/1,2/))
          !-srf
 	 !umcl;vmcl  <==> diag
-         call mpas_dmpar_exch_group_create(domain, 'physics:warm_edge')
-         call mpas_dmpar_exch_group_add_field(domain, 'physics:warm_edge', 'night_cp_snapshot', timeLevel=1, haloLayers=(/1/))
          call mpas_dmpar_exch_group_create(domain,    'physics:coldpool')
          call mpas_dmpar_exch_group_add_field(domain, 'physics:coldpool' , 'umcl', timeLevel=1, haloLayers=(/1,2/))
          call mpas_dmpar_exch_group_add_field(domain, 'physics:coldpool' , 'vmcl', timeLevel=1, haloLayers=(/1,2/))
@@ -330,9 +328,6 @@ module mpas_atm_halos
          call mpas_halo_exch_group_add_field(domain, 'physics:cuten', 'rvcuten', timeLevel=1, haloLayers=(/1,2/))
          call mpas_halo_exch_group_complete(domain, 'physics:cuten')
          !-srf
-         call mpas_halo_exch_group_create(domain, 'physics:warm_edge')
-         call mpas_halo_exch_group_add_field(domain, 'physics:warm_edge', 'night_cp_snapshot', timeLevel=1, haloLayers=(/1/))
-         call mpas_halo_exch_group_complete(domain, 'physics:warm_edge')
          call mpas_halo_exch_group_create(domain,    'physics:coldpool')
          call mpas_halo_exch_group_add_field(domain, 'physics:coldpool', 'umcl', timeLevel=1, haloLayers=(/1,2/))
          call mpas_halo_exch_group_add_field(domain, 'physics:coldpool', 'vmcl', timeLevel=1, haloLayers=(/1,2/))
@@ -439,7 +434,6 @@ module mpas_atm_halos
          call mpas_dmpar_exch_group_destroy(domain, 'physics:cuten')
          !srf
          call mpas_dmpar_exch_group_destroy(domain, 'physics:coldpool')
-         call mpas_dmpar_exch_group_destroy(domain, 'physics:warm_edge')
          call mpas_dmpar_exch_group_destroy(domain, 'physics:sub3d_cuten')
          !srf
 #endif
@@ -480,7 +474,6 @@ module mpas_atm_halos
          call mpas_halo_exch_group_destroy(domain, 'physics:cuten')
          !srf
          call mpas_halo_exch_group_destroy(domain, 'physics:coldpool')
-         call mpas_halo_exch_group_destroy(domain, 'physics:warm_edge')
          call mpas_halo_exch_group_destroy(domain, 'physics:sub3d_cuten')
          !srf
 
