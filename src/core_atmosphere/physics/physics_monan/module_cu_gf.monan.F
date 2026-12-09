@@ -183,16 +183,16 @@ module module_cu_gf_monan
    integer :: use_elev_conv     != 0: original source; 1: elevated fallback;
                                 !  default = 1
 
-   ! Diagnose the night cold-pool gate in both dicycle=2 and dicycle=3.
+   ! Diagnose the night cold-pool gate for dicycle=3.
    type, public :: night_cp_event
       logical :: control_reject = .false.
       integer :: source_level = 0      ! k22 > 0 only for eligible columns
       real :: buoyancy = 0., lift = 0. ! values at the error-24 decision
    end type night_cp_event
 
-   integer :: dicycle           != 0/1/2/3: diurnal cycle closure, default = 1
-                                != 2 use as a trigger function with the original error-24 rejection
-                                != 3 same as 2, but admit eligible night cold-pool columns
+   integer :: dicycle           != 0/1/2/3/5: diurnal cycle closure, default = 1
+                                != 2 original error-24 rejection; 5 original diagnostic-only check
+                                != 3 mode-2 check with eligible night cold-pool columns admitted
 
    integer :: clev_grid         != 0/1/2: interpolation method to define environ state at the
                                 != cloud levels (at face layer), default = 0
@@ -11662,15 +11662,28 @@ module module_cu_gf_monan
                 aa1_bl(i) = min(2000., abs(aa1_bl(i)))*sign(1.,aa1_bl(i))
           enddo
              
-          if( dicycle == 2 .or. dicycle == 3 .or. dicycle == 5 ) then
-                check_night_cp = present(utc_hour) .and. (dicycle == 2 .or. dicycle == 3) &
-                                 .and. use_elev_conv == 1 .and. convection_tracer == 1
+          if( dicycle == 2 .or. dicycle == 5 ) then
                 ierr_24 = -99
                 do vtp_index = get_num_elements(vec_ok),1,-1
                    i = get_data_value(vec_ok,vtp_index)
                    if(( aa1(i) - aa1_bl(i) < 0.0 ) .and. ( x_add_buoy(i) < 4.*mx_buoy1 )) then
-                      ! Test only candidates the control would reject. Earlier parcel
-                      ! and cloud-depth checks have already selected the deep candidates.
+                      ierr_24(i)=24
+                      if(dicycle == 2) then
+                         ierr(i)=24   ;ierrc(i)='deep: aa1-aa1bl<zero .and. x_add_buoy(i)<4*mx_buoy1'
+                         is_removed  = remove(vec_ok, i)
+                      endif
+                   endif
+                enddo
+          endif
+
+          if (dicycle == 3) then
+                ! Apply the original mode-2 check, but retain eligible nighttime
+                ! cold-pool columns for the remaining deep-convection closures.
+                check_night_cp = present(utc_hour) .and. use_elev_conv == 1 .and. convection_tracer == 1
+                ierr_24 = -99
+                do vtp_index = get_num_elements(vec_ok),1,-1
+                   i = get_data_value(vec_ok,vtp_index)
+                   if(( aa1(i) - aa1_bl(i) < 0.0 ) .and. ( x_add_buoy(i) < 4.*mx_buoy1 )) then
                       if (check_night_cp .and. xland(i) < 0.5) then
                          local_hour = modulo(utc_hour + xlons(i)/15., 24.)
                          if (local_hour >= 18. .or. local_hour < 6.) then
@@ -11680,15 +11693,13 @@ module module_cu_gf_monan
                                row_events(i)%source_level = k22(i)
                                row_events(i)%buoyancy = x_add_buoy(i)
                                row_events(i)%lift = wlpool(i)
-                               if (dicycle == 3) cycle  ! proceed to the existing closures
+                               cycle  ! proceed to the existing closures
                             endif
                          endif
                       endif
                       ierr_24(i)=24
-                      if(dicycle == 2 .or. dicycle == 3) then
-                         ierr(i)=24   ;ierrc(i)='deep: aa1-aa1bl<zero .and. x_add_buoy(i)<4*mx_buoy1'
-                         is_removed  = remove(vec_ok, i)
-                      endif
+                      ierr(i)=24   ;ierrc(i)='deep: aa1-aa1bl<zero .and. x_add_buoy(i)<4*mx_buoy1'
+                      is_removed  = remove(vec_ok, i)
                    endif
                 enddo
           endif
