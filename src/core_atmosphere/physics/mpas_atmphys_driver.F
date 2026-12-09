@@ -203,6 +203,10 @@
     config_radt_sw_scheme    .ne. 'off' .or. &
     config_sfclayer_scheme   .ne. 'off') then
 
+ ! Freeze every block before entering the block and OpenMP physics loops.
+ if (l_conv .and. config_convection_scheme == 'cu_gf_monan') &
+    call prepare_night_cp_edges(domain,exchange_halo_group)
+
  block => domain % blocklist
  do while(associated(block))
 

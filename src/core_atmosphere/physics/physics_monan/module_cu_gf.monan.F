@@ -185,7 +185,11 @@ module module_cu_gf_monan
 
    ! With mode 1 and dicycle=2, diagnose the night trigger in both paired runs.
    logical :: night_cp_trigger = .false.
+   integer, public :: night_cp_location = 0  ! 0: same column, 1: first warm-side neighbor
    type, public :: night_cp_event
+      integer :: gate_source = 0          ! receiving parcel k22 on entry to the deep check
+      real :: donor_lift = 0.             ! pre-call wlpool across the selected edge
+      logical :: reached_gate = .false.   ! deep candidate survived to the diurnal check
       logical :: control_reject = .false.
       integer :: source_level = 0      ! k22 > 0 only for eligible columns
       real :: buoyancy = 0., lift = 0. ! values at the error-24 decision
@@ -427,7 +431,7 @@ module module_cu_gf_monan
               ,its, ite, jts, jte, kts, kte   &
               ,itimestep,mynum                &
               ,dp_dens, sh_dens, cg_dens      &
-              ,dp_ierr, sh_ierr, cg_ierr, utc_hour, night_events )
+              ,dp_ierr, sh_ierr, cg_ierr, utc_hour, night_events, warm_donor_lift )
 
 
 ! --- vars need to be implemented
@@ -452,6 +456,7 @@ module module_cu_gf_monan
       ! Optional arguments preserve the stand-alone GF driver interface.
       real, optional, intent(in) :: utc_hour
       type(night_cp_event), optional, intent(out) :: night_events(its:ite,jts:jte)
+      real, optional, intent(in) :: warm_donor_lift(its:ite,jts:jte)
       type(night_cp_event) :: row_events(its:ite)
       real                                    ,intent(in):: dt, confrq
       real, dimension(ims:ime,jms:jme)        ,intent(in):: areaCell,dx_p,lats,lons
@@ -588,6 +593,8 @@ module module_cu_gf_monan
       !print*,'================================================================'
 
       if (night_cp_trigger .and. .not.present(utc_hour)) error stop 'night_cp_trigger requires model UTC hour'
+      if (night_cp_location == 1 .and. (.not.present(warm_donor_lift) .or. .not.present(utc_hour))) &
+         error stop 'warm-side GF requires donor lift and model UTC hour'
       if (present(night_events)) night_events = night_cp_event()
       !--- these arrays must be reset every timestep.
          ierr4d         = 0      
@@ -978,6 +985,7 @@ module module_cu_gf_monan
          !------ CALL CUMULUS PARAMETERIZATION
          !
          row_events = night_cp_event()
+         if (present(warm_donor_lift)) row_events%donor_lift = warm_donor_lift(:,j)
          do ii_plume = 1, maxiens
 
             if(ii_plume == 1) then
@@ -6534,7 +6542,7 @@ module module_cu_gf_monan
          ,output_sound,use_pass_cloudvol,use_lcl_ctrl_entr,use_rhu_ctrl_entr      &
          ,cum_min_cloud_depth,use_sub3d,cum_fr_min_entr,use_shear_ctrl_entr       &
          ,use_cwv_ctrl_entr,adv_trigger,dcape_threshold                           &
-         ,cum_min_up_cld_frc,use_elev_conv,night_cp_trigger
+         ,cum_min_up_cld_frc,use_elev_conv,night_cp_trigger,night_cp_location
 
       if(present(IO_NODE)) then 
          local_io_node = IO_NODE
@@ -6573,7 +6581,8 @@ module module_cu_gf_monan
          !   use_memory        = 222
          endif
       endif
-      if (night_cp_trigger .and. (use_elev_conv /= 1 .or. dicycle /= 2 .or. convection_tracer /= 1)) then
+      if (night_cp_location < 0 .or. night_cp_location > 1) error stop 'night_cp_location must be 0 or 1'
+      if ((night_cp_trigger .or. night_cp_location == 1) .and. (use_elev_conv /= 1 .or. dicycle /= 2 .or. convection_tracer /= 1)) then
          error stop 'night_cp_trigger requires use_elev_conv=1, dicycle=2 and the cold-pool tracer'
       endif
       if(present(config_gf_pcvol)) then
@@ -6619,6 +6628,7 @@ module module_cu_gf_monan
          print*, 'moist_trigger      ' , moist_trigger
          print*, 'use_elev_conv      ' , use_elev_conv
          print*, 'night_cp_trigger   ' , night_cp_trigger
+         print*, 'night_cp_location  ' , night_cp_location
          print*, 'tau_deep,tau_mid   ' , real(tau_deep,4),real(tau_mid,4)
          print*, 'sgs_w_timescale    ' , sgs_w_timescale
          print*, 'convection_tracer  ' , convection_tracer
@@ -9080,6 +9090,7 @@ module module_cu_gf_monan
       cum_t_star        = (/1., -99., -99./)
       use_elev_conv     = 1
       night_cp_trigger  = .false.
+      night_cp_location = 0
       downdraft         = 1   
       use_rebcb         = 1 
       irainevap         = 0
@@ -11630,7 +11641,7 @@ module module_cu_gf_monan
           real, intent(in) :: xlons(its:), wlpool(:)
           integer, intent(in) :: k22(its:)
           type(night_cp_event), intent(inout) :: row_events(its:ite)
-          real :: local_hour
+          real :: local_hour, trigger_lift
           logical :: check_night_cp
           !
           !  local variables in this routine
@@ -11669,6 +11680,10 @@ module module_cu_gf_monan
                 ierr_24 = -99
                 do vtp_index = get_num_elements(vec_ok),1,-1
                    i = get_data_value(vec_ok,vtp_index)
+                   if (night_cp_location == 1) then
+                      row_events(i)%reached_gate = .true.
+                      row_events(i)%gate_source = k22(i)
+                   endif
                    if(( aa1(i) - aa1_bl(i) < 0.0 ) .and. ( x_add_buoy(i) < 4.*mx_buoy1 )) then
                       ! Test only candidates the control would reject. Earlier parcel
                       ! and cloud-depth checks have already selected the deep candidates.
@@ -11677,10 +11692,14 @@ module module_cu_gf_monan
                          if (local_hour >= 18. .or. local_hour < 6.) then
                             row_events(i)%control_reject = .true.
                             ! Half the existing buoyancy threshold, with gust-front lift.
-                            if (x_add_buoy(i) >= 2.*mx_buoy1 .and. wlpool(i) >= 0.01) then
+                            ! Only the origin of the lift signal changes. All parcel checks
+                            ! and closures use properties of this receiving column.
+                            trigger_lift = wlpool(i)
+                            if (night_cp_location == 1) trigger_lift = row_events(i)%donor_lift
+                            if (x_add_buoy(i) >= 2.*mx_buoy1 .and. trigger_lift >= 0.01) then
                                row_events(i)%source_level = k22(i)
                                row_events(i)%buoyancy = x_add_buoy(i)
-                               row_events(i)%lift = wlpool(i)
+                               row_events(i)%lift = trigger_lift
                                if (night_cp_trigger) cycle  ! proceed to the existing closures
                             endif
                          endif

@@ -26,7 +26,7 @@
                             , initModConvParGF                    &
                             , tau_ocea_cp, tau_land_cp            &
                             , mx_buoy1, mx_buoy2                  &
-                            , satur_spec_hum, night_cp_event
+                            , satur_spec_hum, night_cp_event, night_cp_location
  use mpas_atm_dimensions, only : nVertLevels
  use mpas_dmpar, only : IO_NODE
  implicit none
@@ -47,7 +47,8 @@
  end interface
  !--srf
  private
- public:: allocate_convection,     &
+ public:: prepare_night_cp_edges, &
+          allocate_convection,     &
           deallocate_convection,   &
           init_convection,         &
           driver_convection,       &
@@ -634,6 +635,68 @@
  end subroutine init_convection
 
 !=================================================================================================================
+ subroutine prepare_night_cp_edges(domain,exchange_halo_group)
+ use mpas_derived_types, only: domain_type
+ type(domain_type), intent(inout) :: domain
+ procedure(halo_exchange_routine) :: exchange_halo_group
+ type(block_type), pointer :: b
+ type(mpas_pool_type), pointer :: diag,mesh
+ real(kind=RKIND), pointer :: snapshot(:,:), lift(:), ufront(:), vfront(:)
+ integer, pointer :: n
+ if (night_cp_location /= 1) return
+ b => domain%blocklist
+ do while (associated(b))
+    call mpas_pool_get_subpool(b%structs,'diag_physics',diag)
+    call mpas_pool_get_subpool(b%structs,'mesh',mesh)
+    call mpas_pool_get_dimension(mesh,'nCellsSolve',n)
+    call mpas_pool_get_array(diag,'night_cp_snapshot',snapshot)
+    call mpas_pool_get_array(diag,'wlpool',lift)
+    call mpas_pool_get_array(diag,'u_gustfront',ufront)
+    call mpas_pool_get_array(diag,'v_gustfront',vfront)
+    snapshot(1,1:n)=lift(1:n)
+    snapshot(2,1:n)=ufront(1:n)
+    snapshot(3,1:n)=vfront(1:n)
+    b => b%next
+ enddo
+ call exchange_halo_group(domain,'physics:warm_edge')
+ end subroutine prepare_night_cp_edges
+
+ ! Project both velocities on the same oriented great-circle arc, using
+ ! each cell's own geographic east/north basis (also valid at the dateline).
+ pure subroutine select_warm_donor(i,neighbors,ids,lat,lon,pool,uenv,venv,donor,speed,lift)
+ integer, intent(in) :: i,neighbors(:),ids(:)
+ real(kind=RKIND), intent(in) :: lat(:),lon(:),pool(:,:),uenv,venv
+ integer, intent(out) :: donor
+ real(kind=RKIND), intent(out) :: speed,lift
+ integer :: edge,j
+ real(kind=RKIND) :: dl,east,north,norm,front,inflow,relative
+ donor=0
+ speed=0
+ lift=0
+ if (pool(1,i)>=0.01_RKIND) return
+ do edge=1,size(neighbors)
+    j=neighbors(edge)
+    if (j<1 .or. j>size(pool,2)) cycle
+    if (pool(1,j)<0.01_RKIND) cycle
+    dl=lon(i)-lon(j)
+    east=cos(lat(i))*sin(dl)
+    north=cos(lat(j))*sin(lat(i))-sin(lat(j))*cos(lat(i))*cos(dl)
+    norm=hypot(east,north)
+    if (norm<=tiny(norm)) cycle
+    front=(pool(2,j)*east+pool(3,j)*north)/norm
+    if (front<=0) cycle
+    east=cos(lat(j))*sin(dl)
+    north=sin(lat(i))*cos(lat(j))*cos(dl)-cos(lat(i))*sin(lat(j))
+    inflow=(uenv*east+venv*north)/norm
+    relative=front-inflow
+    if (relative<=0 .or. relative<speed) cycle
+    if (relative==speed .and. ids(j)>=donor) cycle
+    donor=ids(j)
+    speed=relative
+    lift=pool(1,j)
+ enddo
+ end subroutine select_warm_donor
+
  subroutine driver_convection(itimestep,configs,mesh,sfc_input,diag_physics,tend_physics,diag,dminfo,its,ite &
                              ,exchange_halo_group,block,state,time_lev)
  use mpas_timekeeping, only: mpas_get_clock_time, mpas_get_time, MPAS_NOW
@@ -663,6 +726,13 @@
  integer:: i,j
  integer:: icount,initflag
  integer:: utc_h,utc_m,utc_s,sec_num,sec_den,clock_status
+ real(kind=RKIND):: local_hour
+ real(kind=RKIND), allocatable :: warm_lift(:,:),normal_speed(:)
+ integer, allocatable :: donor_id(:)
+ integer, pointer :: neighbors(:,:),edge_count(:),ids(:),nCells
+ real(kind=RKIND), pointer :: lat(:),lon(:),snapshot(:,:)
+ integer, pointer :: last_donor(:),last_receiver(:),last_step(:),last_source(:),last_active(:),last_ierr(:)
+ real(kind=RKIND), pointer :: last_speed(:),candidates(:),early_fail(:),would_reject(:)
  real(kind=RKIND):: utc_hour
  type(night_cp_event), allocatable :: night_events(:,:)
  real(kind=RKIND), pointer :: acc_night_cp_err24(:), acc_night_cp_eligible(:), acc_night_cp_active(:)
@@ -734,6 +804,26 @@
        ! The bundled ESMF clock may use 0/0 for an integral second.
        if (sec_den > 0) utc_hour = utc_hour + real(sec_num,RKIND)/sec_den/3600._RKIND
        allocate(night_events(its:ite,jts:jte))
+       if (night_cp_location == 1) then
+          allocate(warm_lift(its:ite,jts:jte),normal_speed(its:ite),donor_id(its:ite))
+          warm_lift=0
+          donor_id=0
+          normal_speed=0
+          call mpas_pool_get_array(mesh,'cellsOnCell',neighbors)
+          call mpas_pool_get_array(mesh,'nEdgesOnCell',edge_count)
+          call mpas_pool_get_array(mesh,'indexToCellID',ids)
+          call mpas_pool_get_dimension(mesh,'nCells',nCells)
+          call mpas_pool_get_array(mesh,'latCell',lat)
+          call mpas_pool_get_array(mesh,'lonCell',lon)
+          call mpas_pool_get_array(diag_physics,'night_cp_snapshot',snapshot)
+          do i=its,ite
+             local_hour=modulo(utc_hour+xlon_p(i,jts)/15._RKIND,24._RKIND)
+             if (local_hour>=6 .and. local_hour<18) cycle
+             if (xland_p(i,jts)>=1.5_RKIND) cycle
+             call select_warm_donor(i,neighbors(1:edge_count(i),i),ids,lat,lon,snapshot(:,1:nCells), &
+                  u_p(i,2,jts),v_p(i,2,jts),donor_id(i),normal_speed(i),warm_lift(i,jts))
+          enddo
+       endif
        call cu_gf_monan_driver(                                                           &
              dt              = dt_dyn                 , confrq        = dt_cu           , &
              dx_p            = dx_p                   , areaCell      = area_p          , &
@@ -782,8 +872,35 @@
              cg_dens         = cg_dens_p                                                 ,&                  
              dp_ierr         = dp_ierr_p              , sh_ierr       = sh_ierr_p        ,&
              cg_ierr         = cg_ierr_p              , utc_hour       = utc_hour         ,&
-             night_events    = night_events )
+             night_events    = night_events, warm_donor_lift = warm_lift )
 
+       if (night_cp_location == 1) then
+          call mpas_pool_get_array(diag_physics,'night_edge_donor_id',last_donor)
+          call mpas_pool_get_array(diag_physics,'night_edge_receiver_id',last_receiver)
+          call mpas_pool_get_array(diag_physics,'night_edge_step',last_step)
+          call mpas_pool_get_array(diag_physics,'night_edge_k22',last_source)
+          call mpas_pool_get_array(diag_physics,'night_edge_active',last_active)
+          call mpas_pool_get_array(diag_physics,'night_edge_ierr',last_ierr)
+          call mpas_pool_get_array(diag_physics,'night_edge_speed',last_speed)
+          call mpas_pool_get_array(diag_physics,'acc_night_edge_candidate',candidates)
+          call mpas_pool_get_array(diag_physics,'acc_night_edge_pre24',early_fail)
+          call mpas_pool_get_array(diag_physics,'acc_night_edge_err24',would_reject)
+          ! Snapshots retain the most recent candidate at each receiver.
+          ! Accumulated counters include every GF decision between output records.
+          do i=its,ite
+             if (donor_id(i)==0) cycle
+             candidates(i)=candidates(i)+1
+             if (.not.night_events(i,jts)%reached_gate) early_fail(i)=early_fail(i)+1
+             if (night_events(i,jts)%control_reject) would_reject(i)=would_reject(i)+1
+             last_step(i)=itimestep
+             last_donor(i)=donor_id(i)
+             last_receiver(i)=ids(i)
+             last_speed(i)=normal_speed(i)
+             last_source(i)=night_events(i,jts)%gate_source
+             last_ierr(i)=dp_ierr_p(i,jts)
+             last_active(i)=merge(1,0,night_events(i,jts)%source_level>0 .and. last_ierr(i)==0)
+          enddo
+       endif
        ! Accumulate each decision once per GF call so hourly output includes all substeps.
        call mpas_pool_get_array(diag_physics,'acc_night_cp_err24',acc_night_cp_err24)
        call mpas_pool_get_array(diag_physics,'acc_night_cp_eligible',acc_night_cp_eligible)
