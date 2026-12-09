@@ -15,13 +15,11 @@
   cum_min_up_cld_frc = 0.04,0.10,0.08,  != minimum updraft cloud fraction for radiation coupling
                                            != zero turn off the coupling for a given plume
   
-  dicycle           = 2,                    != 0/1/2:  diurnal cycle closure, default = 1
-                                            != 2 adds Qadv closure (Becker et al 2021) 
+  dicycle           = 3,                    ! 3 admits eligible night cold-pool columns at the error-24 gate
+                                            ! 2 retains the original error-24 rejection
   cum_t_star = 1., -99., -99.,              != scale temperature for diurnal cycle closure, 
  
   use_elev_conv     = 1,                    !- elevated fallback (0 selects original cloud limits)
-
-  night_cp_trigger  = .false.,  ! .true. relaxes error 24 for eligible land columns at 18-06 local solar time
 
   use_sub3d         = 0,
   use_scale_dep     = 1,           != 0/1: turn ON/OFF the scale dependence approach

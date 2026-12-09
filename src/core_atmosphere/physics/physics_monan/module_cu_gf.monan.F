@@ -183,16 +183,16 @@ module module_cu_gf_monan
    integer :: use_elev_conv     != 0: original source; 1: elevated fallback;
                                 !  default = 1
 
-   ! With mode 1 and dicycle=2, diagnose the night trigger in both paired runs.
-   logical :: night_cp_trigger = .false.
+   ! Diagnose the night cold-pool gate in both dicycle=2 and dicycle=3.
    type, public :: night_cp_event
       logical :: control_reject = .false.
       integer :: source_level = 0      ! k22 > 0 only for eligible columns
       real :: buoyancy = 0., lift = 0. ! values at the error-24 decision
    end type night_cp_event
 
-   integer :: dicycle           != 0/1/2:  diurnal cycle closure, default = 1
-                                != 2 use not as a closure, but as a trigger function
+   integer :: dicycle           != 0/1/2/3: diurnal cycle closure, default = 1
+                                != 2 use as a trigger function with the original error-24 rejection
+                                != 3 same as 2, but admit eligible night cold-pool columns
 
    integer :: clev_grid         != 0/1/2: interpolation method to define environ state at the
                                 != cloud levels (at face layer), default = 0
@@ -587,7 +587,7 @@ module module_cu_gf_monan
       !print*,'mpas v ', maxval(abs(rvcuten(its:ite,kts:kte,jts:jte))),mynum
       !print*,'================================================================'
 
-      if (night_cp_trigger .and. .not.present(utc_hour)) error stop 'night_cp_trigger requires model UTC hour'
+      if (dicycle == 3 .and. .not.present(utc_hour)) error stop 'dicycle=3 requires model UTC hour'
       if (present(night_events)) night_events = night_cp_event()
       !--- these arrays must be reset every timestep.
          ierr4d         = 0      
@@ -6534,7 +6534,7 @@ module module_cu_gf_monan
          ,output_sound,use_pass_cloudvol,use_lcl_ctrl_entr,use_rhu_ctrl_entr      &
          ,cum_min_cloud_depth,use_sub3d,cum_fr_min_entr,use_shear_ctrl_entr       &
          ,use_cwv_ctrl_entr,adv_trigger,dcape_threshold                           &
-         ,cum_min_up_cld_frc,use_elev_conv,night_cp_trigger
+         ,cum_min_up_cld_frc,use_elev_conv
 
       if(present(IO_NODE)) then 
          local_io_node = IO_NODE
@@ -6573,8 +6573,8 @@ module module_cu_gf_monan
          !   use_memory        = 222
          endif
       endif
-      if (night_cp_trigger .and. (use_elev_conv /= 1 .or. dicycle /= 2 .or. convection_tracer /= 1)) then
-         error stop 'night_cp_trigger requires use_elev_conv=1, dicycle=2 and the cold-pool tracer'
+      if (dicycle == 3 .and. (use_elev_conv /= 1 .or. convection_tracer /= 1)) then
+         error stop 'dicycle=3 requires use_elev_conv=1 and the cold-pool tracer'
       endif
       if(present(config_gf_pcvol)) then
          if(config_gf_pcvol == 0) then
@@ -6618,7 +6618,6 @@ module module_cu_gf_monan
          print*, 'cap_maxs           ' , real(cap_maxs           ,4)
          print*, 'moist_trigger      ' , moist_trigger
          print*, 'use_elev_conv      ' , use_elev_conv
-         print*, 'night_cp_trigger   ' , night_cp_trigger
          print*, 'tau_deep,tau_mid   ' , real(tau_deep,4),real(tau_mid,4)
          print*, 'sgs_w_timescale    ' , sgs_w_timescale
          print*, 'convection_tracer  ' , convection_tracer
@@ -9079,7 +9078,6 @@ module module_cu_gf_monan
       dicycle           = 2 
       cum_t_star        = (/1., -99., -99./)
       use_elev_conv     = 1
-      night_cp_trigger  = .false.
       downdraft         = 1   
       use_rebcb         = 1 
       irainevap         = 0
@@ -11664,8 +11662,9 @@ module module_cu_gf_monan
                 aa1_bl(i) = min(2000., abs(aa1_bl(i)))*sign(1.,aa1_bl(i))
           enddo
              
-          if( dicycle == 2 .or. dicycle == 5 ) then
-                check_night_cp = present(utc_hour) .and. dicycle == 2 .and. use_elev_conv == 1 .and. convection_tracer == 1
+          if( dicycle == 2 .or. dicycle == 3 .or. dicycle == 5 ) then
+                check_night_cp = present(utc_hour) .and. (dicycle == 2 .or. dicycle == 3) &
+                                 .and. use_elev_conv == 1 .and. convection_tracer == 1
                 ierr_24 = -99
                 do vtp_index = get_num_elements(vec_ok),1,-1
                    i = get_data_value(vec_ok,vtp_index)
@@ -11681,12 +11680,12 @@ module module_cu_gf_monan
                                row_events(i)%source_level = k22(i)
                                row_events(i)%buoyancy = x_add_buoy(i)
                                row_events(i)%lift = wlpool(i)
-                               if (night_cp_trigger) cycle  ! proceed to the existing closures
+                               if (dicycle == 3) cycle  ! proceed to the existing closures
                             endif
                          endif
                       endif
                       ierr_24(i)=24
-                      if(dicycle == 2) then 
+                      if(dicycle == 2 .or. dicycle == 3) then
                          ierr(i)=24   ;ierrc(i)='deep: aa1-aa1bl<zero .and. x_add_buoy(i)<4*mx_buoy1'
                          is_removed  = remove(vec_ok, i)
                       endif
