@@ -180,10 +180,12 @@ module module_cu_gf_monan
 
    integer :: use_scale_dep     != 0/1:  scale dependence flag, default = 1
 
-   integer :: use_elev_conv     != 0/1:  elevated convection flag, default = 1
+   integer :: use_elev_conv     != 0: original source; 1: elevated fallback;
+                                !  default = 1
 
-   integer :: dicycle           != 0/1/2:  diurnal cycle closure, default = 1
-                                != 2 use not as a closure, but as a trigger function
+   integer :: dicycle           != 0/1/2/3/5: diurnal cycle closure, default = 1
+                                != 2 original error-24 rejection; 5 original diagnostic-only check
+                                != 3 mode-2 check with eligible night cold-pool columns admitted
 
    integer :: clev_grid         != 0/1/2: interpolation method to define environ state at the
                                 != cloud levels (at face layer), default = 0
@@ -418,7 +420,7 @@ module module_cu_gf_monan
               ,its, ite, jts, jte, kts, kte   &
               ,itimestep,mynum                &
               ,dp_dens, sh_dens, cg_dens      &
-              ,dp_ierr, sh_ierr, cg_ierr      )
+              ,dp_ierr, sh_ierr, cg_ierr, utc_hour )
 
 
 ! --- vars need to be implemented
@@ -440,6 +442,8 @@ module module_cu_gf_monan
                                                            ,itimestep, mynum
       integer, dimension(ims:ime,jms:jme)     ,intent(in):: kpbl
 
+      ! Optional arguments preserve the stand-alone GF driver interface.
+      real, optional, intent(in) :: utc_hour
       real                                    ,intent(in):: dt, confrq
       real, dimension(ims:ime,jms:jme)        ,intent(in):: areaCell,dx_p,lats,lons
       real, dimension(ims:ime,jms:jme)        ,intent(in):: sflux_r,sflux_t,topt,xland,temp2m
@@ -1098,7 +1102,7 @@ module module_cu_gf_monan
                         ,lightn_dens  (:,j)               &
                         ,var2d1       (:,j)               &
                         ,var2d2       (:,j)               &
-                        )
+                        ,utc_hour )
          enddo !- plume
 
          !--- reset ierr4d to value different of zero in case the correspondent
@@ -1571,12 +1575,13 @@ module module_cu_gf_monan
                      !- for debug/diag
                      ,lightn_dens       &
                      ,var2d1            &
-                     ,var2d2            &
+                     ,var2d2, utc_hour &
                      )
       implicit none
 
       character*(*),intent(in) :: cumulus
       integer      ,intent(in) :: itf,ktf,its,ite,kts,kte,ichoice,mtp
+      real, optional, intent(in) :: utc_hour
       integer      ,intent(inout),  dimension (:) ::   kpbl
       !
       ! outtem = output temp tendency (per s)
@@ -1875,7 +1880,7 @@ module module_cu_gf_monan
       
       loop_entr_trigger: do i_step_ent = 1,step_ent
             
-           if (trim(cumulus) == 'deep' .and. use_elev_conv >= 1) k22 = k22_environment_seed
+           if (trim(cumulus) == 'deep' .and. use_elev_conv == 1) k22 = k22_environment_seed
            elevated_source=.false.;elevated_dq=0.;elevated_dt=0.    
            !
            !---- tmp
@@ -1962,9 +1967,9 @@ module module_cu_gf_monan
            !
            !--- determine the level of convective cloud base  - kbcon, cloud top - ktop
            !
-           if( use_elev_conv >= 1 .and. trim(cumulus) == 'deep' ) then
+           if( use_elev_conv == 1 .and. trim(cumulus) == 'deep' ) then
                
-               !--- check for elevated convection cloud base
+               !--- mode 1 checks elevated sources
                call cup_cloud_limits2(cumulus,ierrc,ierr,cap_max_increment,cap_max,heo_cup,heso_cup,qo_cup          &
                                      ,qeso_cup,po,po_cup,zo_cup,heo,hkbo,qo,qeso,entr_rate_2d,hcot,k22,kbmax        &
                                      ,klcl,kbcon,ktop,depth_neg_buoy,frh_bcon,start_level,max_ktop,zqexec,ztexec    &
@@ -2127,7 +2132,8 @@ module module_cu_gf_monan
       if( dicycle >= 0 .and. cumulus == 'deep') &  
       call dicycle_closure_trigger(aa1_bl,aa1,t,tn,q,qo,dtime,po_cup,zo_cup,us,vs              &
                                   ,klcl,kpbl,kbcon,ktop,ierr,ierrc,itf,ktf,its,ite, kts,kte    & 
-                                  ,xland,tau_bl,tau_ecmwf,t_star,cumulus,z1,x_add_buoy,ierr_24 )
+                                  ,xland,tau_bl,tau_ecmwf,t_star,cumulus,z1,x_add_buoy,ierr_24 &
+                                  ,utc_hour,xlons,wlpool )
       !
       !-- apply combined closures Adv_trigger + dicycle_trigger 
       !
@@ -4350,7 +4356,6 @@ module module_cu_gf_monan
                                        ,w_large_scale, grid_factor, mse_add
       real   , dimension (its:ite) ::   x_add,cap_max, local_ierr
       real   , dimension (kts:kte,its:ite) ::   h_env_eff
-
       logical :: retry_accepted
       integer :: retry_reason,retry_source,retry_base,retry_top
       real :: retry_profile(kts:kte)
@@ -4524,6 +4529,7 @@ module module_cu_gf_monan
       if(cumulus == 'deep') then
             min_deep_top=500. ! mbar 
             if(icumulus_gf(mid) == OFF) min_deep_top=600. ! mbar            
+
             do vtp_index = get_num_elements(vec_ok),1,-1 ; i = get_data_value(vec_ok,vtp_index)            
                cloud_depth =  po_cup(kbcon(i),i)-po_cup(ktop(i),i)
                if(po_cup(ktop(i),i) > min_deep_top .or. cloud_depth < min_cloud_depth ) then
@@ -11579,7 +11585,8 @@ module module_cu_gf_monan
 !---------------------------------------------------------------------------------------------!
       subroutine dicycle_closure_trigger(aa1_bl,aa1,t,tn,q,qo,dtime,po_cup,zo_cup,us,vs          &
                                        ,klcl,kpbl,kbcon,ktop,ierr,ierrc,itf,ktf,its,ite, kts,kte & 
-                                       ,xland,tau_bl,tau_ecmwf,t_star,cumulus,z1,x_add_buoy,ierr_24)
+                                       ,xland,tau_bl,tau_ecmwf,t_star,cumulus,z1,x_add_buoy,ierr_24 &
+                                       ,utc_hour,xlons,wlpool)
           implicit none
           character*(*), intent (in)              :: cumulus
           integer      , intent (in)              :: itf,ktf,its,ite, kts,kte
@@ -11591,7 +11598,13 @@ module module_cu_gf_monan
           ! input and output
           character*(*), dimension(:) ,intent(inout) :: ierrc
           integer,       dimension(:) ,intent(inout) :: ierr,ierr_24
-          real,          dimension(:) ,intent(out  ) :: aa1_bl,tau_bl
+          ! reset_1d initializes aa1_bl before this routine accumulates into it.
+          real, dimension(:), intent(inout) :: aa1_bl
+          real, dimension(:), intent(out) :: tau_bl
+          real, optional, intent(in) :: utc_hour
+          real, intent(in) :: xlons(its:), wlpool(:)
+          real :: local_hour
+          logical :: check_night_cp
           !
           !  local variables in this routine
           integer                               ::    i,k,vtp_index
@@ -11634,6 +11647,30 @@ module module_cu_gf_monan
                          ierr(i)=24   ;ierrc(i)='deep: aa1-aa1bl<zero .and. x_add_buoy(i)<4*mx_buoy1'
                          is_removed  = remove(vec_ok, i)
                       endif
+                   endif
+                enddo
+          endif
+
+          if (dicycle == 3) then
+                ! Apply the original mode-2 check, but retain eligible nighttime
+                ! cold-pool columns for the remaining deep-convection closures.
+                check_night_cp = present(utc_hour) .and. use_elev_conv == 1 .and. convection_tracer == 1
+                ierr_24 = -99
+                do vtp_index = get_num_elements(vec_ok),1,-1
+                   i = get_data_value(vec_ok,vtp_index)
+                   if(( aa1(i) - aa1_bl(i) < 0.0 ) .and. ( x_add_buoy(i) < 4.*mx_buoy1 )) then
+                      if (check_night_cp .and. xland(i) < 0.5) then
+                         local_hour = modulo(utc_hour + xlons(i)/15., 24.)
+                         if (local_hour >= 18. .or. local_hour < 6.) then
+                            ! Half the existing buoyancy threshold, with gust-front lift.
+                            if (x_add_buoy(i) >= 2.*mx_buoy1 .and. wlpool(i) >= 0.01) then
+                               cycle  ! proceed to the existing closures
+                            endif
+                         endif
+                      endif
+                      ierr_24(i)=24
+                      ierr(i)=24   ;ierrc(i)='deep: aa1-aa1bl<zero .and. x_add_buoy(i)<4*mx_buoy1'
+                      is_removed  = remove(vec_ok, i)
                    endif
                 enddo
           endif

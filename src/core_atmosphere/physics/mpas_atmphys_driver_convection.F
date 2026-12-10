@@ -636,6 +636,7 @@
 !=================================================================================================================
  subroutine driver_convection(itimestep,configs,mesh,sfc_input,diag_physics,tend_physics,diag,dminfo,its,ite &
                              ,exchange_halo_group,block,state,time_lev)
+ use mpas_timekeeping, only: mpas_get_clock_time, mpas_get_time, MPAS_NOW
 !=================================================================================================================
 
 !input arguments:
@@ -661,6 +662,8 @@
 
  integer:: i,j
  integer:: icount,initflag
+ integer:: utc_h,utc_m,utc_s,sec_num,sec_den,clock_status
+ real(kind=RKIND):: utc_hour
 
  real(kind=RKIND):: dx
 
@@ -720,6 +723,13 @@
 
     case ("cu_gf_monan")
        call mpas_timer_start('Grell-Freitas-MONAN')
+       ! Read absolute model time at the GF call, including on warm restarts.
+       call mpas_get_time(mpas_get_clock_time(block%domain%clock,MPAS_NOW), H=utc_h, M=utc_m, S=utc_s, &
+                          S_n=sec_num, S_d=sec_den, ierr=clock_status)
+       if (clock_status /= 0) error stop 'Invalid model clock in GF convection'
+       utc_hour = utc_h + utc_m/60._RKIND + utc_s/3600._RKIND
+       ! The bundled ESMF clock may use 0/0 for an integral second.
+       if (sec_den > 0) utc_hour = utc_hour + real(sec_num,RKIND)/sec_den/3600._RKIND
        call cu_gf_monan_driver(                                                           &
              dt              = dt_dyn                 , confrq        = dt_cu           , &
              dx_p            = dx_p                   , areaCell      = area_p          , &
@@ -767,7 +777,7 @@
              dp_dens         = dp_dens_p              , sh_dens       = sh_dens_p        ,&
              cg_dens         = cg_dens_p                                                 ,&                  
              dp_ierr         = dp_ierr_p              , sh_ierr       = sh_ierr_p        ,&
-             cg_ierr         = cg_ierr_p                                                 )                  
+             cg_ierr         = cg_ierr_p              , utc_hour       = utc_hour )
 
        call mpas_timer_stop('Grell-Freitas-MONAN')
 
