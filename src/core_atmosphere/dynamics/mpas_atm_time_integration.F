@@ -3750,6 +3750,7 @@ module atm_time_integration
                !$acc loop vector collapse(2)
                do k=1,nVertLevels
                   do iScalar=1,num_scalars
+                     if (iScalar == index_buoyx) cycle
                      horiz_flux_arr(iScalar,k,iEdge) = 0.0_RKIND
                   end do
                end do
@@ -3818,6 +3819,7 @@ module atm_time_integration
             !$acc loop vector collapse(2)
             do k=1,nVertLevels
             do iScalar=1,num_scalars
+               if (iScalar == index_buoyx) cycle
                scalar_tend_column(iScalar,k) = 0.0_RKIND
 #ifndef DO_PHYSICS
                scalar_tend_save(iScalar,k,iCell) = 0.0_RKIND  !  testing purposes - we have no sources or sinks
@@ -8591,7 +8593,7 @@ module atm_time_integration
 
             !$acc loop vector collapse(2)
             do k = 1,nVertLevels
-               do iScalar = 1,num_scalars ; if(iScalar /= index_buoyx) cycle !--srf
+               do iScalar=index_buoyx,index_buoyx
                   horiz_flux_arr(iScalar,k,iEdge) = &
                        scalar_weight2(k,1)  * scalar_new(iScalar,k,ica(1)) + &
                        scalar_weight2(k,2)  * scalar_new(iScalar,k,ica(2)) + &
@@ -8610,7 +8612,7 @@ module atm_time_integration
 
             !$acc loop vector collapse(2)
             do k=1,nVertLevels
-               do iScalar=1,num_scalars
+               do iScalar=index_buoyx,index_buoyx
                   horiz_flux_arr(iScalar,k,iEdge) = 0.0_RKIND
                end do
             end do
@@ -8621,7 +8623,7 @@ module atm_time_integration
 
                !$acc loop vector collapse(2)
                do k=1,nVertLevels
-                  do iScalar=1,num_scalars; if(iScalar /= index_buoyx) cycle !--srf
+                  do iScalar=index_buoyx,index_buoyx
                      scalar_weight = adv_coefs(j,iEdge) + sign(1.0_RKIND,uhAvg(k,iEdge))*adv_coefs_3rd(j,iEdge)
                      horiz_flux_arr(iScalar,k,iEdge) = horiz_flux_arr(iScalar,k,iEdge) &
                                                      + scalar_weight * scalar_new(iScalar,k,iAdvCell)
@@ -8641,11 +8643,10 @@ module atm_time_integration
 
             !$acc loop vector collapse(2)
             do k=1,nVertLevels
-               do iScalar=1,num_scalars
+               do iScalar=index_buoyx,index_buoyx
                   u_direction = sign(0.5_RKIND,uhAvg(k,iEdge))
                   u_positive = dvEdge(iEdge)*abs(u_direction + 0.5_RKIND)
                   u_negative = dvEdge(iEdge)*abs(u_direction - 0.5_RKIND)
-                  if(iScalar /= index_buoyx) cycle !--srf
                   horiz_flux_arr(iScalar,k,iEdge) = u_positive*scalar_new(iScalar,k,cell1) + u_negative*scalar_new(iScalar,k,cell2)
                end do
             end do
@@ -8679,11 +8680,11 @@ module atm_time_integration
 
             !$acc loop vector collapse(2)
             do k=1,nVertLevels
-            do iScalar=1,num_scalars
-               scalar_tend_column(index_buoyx,k) = 0.0_RKIND
+            do iScalar=index_buoyx,index_buoyx
+               scalar_tend_column(iScalar,k) = 0.0_RKIND
 
 #ifndef DO_PHYSICS
-               scalar_tend_save(index_buoyx,k,iCell) = 0.0_RKIND  !  testing purposes - we have no sources or sinks
+               scalar_tend_save(iScalar,k,iCell) = 0.0_RKIND  !  testing purposes - we have no sources or sinks
 #endif
             end do
             end do
@@ -8696,7 +8697,7 @@ module atm_time_integration
                ! note that the scalar tendency is modified.
                !$acc loop vector collapse(2)
                do k=1,nVertLevels
-                  do iScalar=1,num_scalars; if(iScalar /= index_buoyx) cycle !--srf
+                  do iScalar=index_buoyx,index_buoyx
                         scalar_tend_column(iScalar,k) = scalar_tend_column(iScalar,k) &
                                - edgesOnCell_sign(i,iCell) * uhAvg(k,iEdge)*horiz_flux_arr(iScalar,k,iEdge)
                   end do
@@ -8706,45 +8707,18 @@ module atm_time_integration
 
             !$acc loop vector collapse(2)
             do k=1,nVertLevels
-               do iScalar=1,num_scalars; if(iScalar /= index_buoyx) cycle !--srf
+               do iScalar=index_buoyx,index_buoyx
                      scalar_tend_column(iScalar,k) = scalar_tend_column(iScalar,k) * invAreaCell(iCell) &
 		                                   + scalar_tend_save(iScalar,k,iCell)
                end do
             end do
   
 !--srf the cold pool gust front is essentially a terrain-following horizontal movement.
-        wdtn(:,:) = 0.0
-!
-!      !
-!      !  vertical flux divergence and update of the scalars
-!      !
-!      
-!         wdtn(:,1) = 0.0
-!         wdtn(:,nVertLevels+1) = 0.0
-!
-!         k = 2
-!         do iScalar=1,num_scalars; if(iScalar /= index_buoyx) cycle !--srf
-!            wdtn(iScalar,k) = wwAvg(k,iCell)*(fnm(k)*scalar_new(iScalar,k,iCell)+fnp(k)*scalar_new(iScalar,k-1,iCell))
-!         end do
-!          
-!!DIR$ IVDEP
-!         do k=3,nVertLevels-1
-!!DIR$ IVDEP
-!            do iScalar=1,num_scalars; if(iScalar /= index_buoyx) cycle !--srf
-!               wdtn(iScalar,k) = flux3( scalar_new(iScalar,k-2,iCell),scalar_new(iScalar,k-1,iCell),  &
-!                                        scalar_new(iScalar,k  ,iCell),scalar_new(iScalar,k+1,iCell),  &
-!                                        wwAvg(k,iCell), coef_3rd_order )
-!            end do
-!         end do
-!         k = nVertLevels
-!         do iScalar=1,num_scalars; if(iScalar /= index_buoyx) cycle !--srf
-!            wdtn(iScalar,k) = wwAvg(k,iCell)*(fnm(k)*scalar_new(iScalar,k,iCell)+fnp(k)*scalar_new(iScalar,k-1,iCell))
-!         end do
-!--srf
+        wdtn(index_buoyx,:) = 0.0_RKIND
 
          !$acc loop vector collapse(2)
          do k=1,nVertLevels
-            do iScalar=1,num_scalars; if(iScalar /= index_buoyx) cycle !--srf
+            do iScalar=index_buoyx,index_buoyx
                rho_zz_new_inv = 1.0_RKIND / (weight_time_old*rho_zz_old(k,iCell) + weight_time_new*rho_zz_new(k,iCell))
                scalar_new(iScalar,k,iCell) = (   scalar_old(iScalar,k,iCell)*rho_zz_old(k,iCell) &
                      + dt*( scalar_tend_column(iScalar,k) -rdnw(k)*(wdtn(iScalar,k+1)-wdtn(iScalar,k)) ) ) * rho_zz_new_inv
@@ -8925,7 +8899,7 @@ module atm_time_integration
 
           !$acc loop vector collapse(2)
           do k = 1,nVertLevels
-             do iScalar = 1,num_scalars ; if(iScalar /= index_buoyx) cycle !--srf
+             do iScalar=index_buoyx,index_buoyx
 
 #ifndef DO_PHYSICS
 !TBH:  Michael, would you please check this change?  Our test uses -DDO_PHYSICS
@@ -9014,7 +8988,7 @@ module atm_time_integration
       !$acc enter data create(scale_arr)
       MPAS_ACC_TIMER_STOP('atm_advance_scalars_mono [ACC_data_xfer]')
 
-      do iScalar = 1, num_scalars; if(iScalar /= index_buoyx) cycle !--srf
+      do iScalar=index_buoyx,index_buoyx
          !srf 
          !!print*,'scalars',iScalar,maxval(scalars_new(iScalar,:,:))
          !
