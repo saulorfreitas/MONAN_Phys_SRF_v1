@@ -628,6 +628,7 @@
                         <var name="theta_base" packages="met_stage_out"/>
                         <var name="surface_pressure" packages="met_stage_out"/>
                         <var name="precipw" packages="met_stage_out"/>
+                        <var name="precipw2" packages="met_stage_out"/>
                         <var name="h_oml_initial" packages="met_stage_out"/>
                         <var name="u10" packages="met_stage_out"/>
                         <var name="v10" packages="met_stage_out"/>
@@ -1186,6 +1187,9 @@
                         <var name="nwfa" array_group="number" units="nb kg^{-1}"
                              description="Gocart water-friendly aerosol number concentration"
                              packages="mp_thompson_aers_in"/>
+
+                        <var name="qv2" array_group="passive" units="kg kg^{-1}"
+                             description="Shallow convection tracer mixing ratio"/>
                 </var_array>
 
                 <!-- Climatology for ocean mixed-layer depth -->
@@ -1228,6 +1232,9 @@
                         <var name="lbc_nwfa" array_group="number" units="nb kg^{-1}"
                              description="Gocart water-friendly aerosol number concentration on lateral boundary cells"
                              packages="mp_thompson_aers_in"/>
+
+                        <var name="lbc_qv2" array_group="passive" units="kg kg^{-1}"
+                             description="Shallow convection tracer mixing ratio on lateral boundary cells"/>
                 </var_array>
 
         </var_struct>
@@ -1498,6 +1505,9 @@
         <var_struct name="diag_physics" time_levs="1">
                 <var name="precipw" type="real" dimensions="nCells Time" units="kg m^{-2}"
                      description="precipitable water"
+                     packages="met_stage_out"/>
+                <var name="precipw2" type="real" dimensions="nCells Time" units="kg m^{-2}"
+                     description="Vertically integrated shallow convection tracer (qv2)"
                      packages="met_stage_out"/>
         </var_struct>
 

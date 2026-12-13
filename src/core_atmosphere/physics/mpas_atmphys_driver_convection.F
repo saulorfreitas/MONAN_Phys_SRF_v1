@@ -148,6 +148,7 @@
  if(.not.allocated(cu_act_flag)) allocate(cu_act_flag(ims:ime,jms:jme)       )
  if(.not.allocated(rthcuten_p) ) allocate(rthcuten_p(ims:ime,kms:kme,jms:jme))
  if(.not.allocated(rqvcuten_p) ) allocate(rqvcuten_p(ims:ime,kms:kme,jms:jme))
+ if(.not.allocated(rqv2cuten_p) ) allocate(rqv2cuten_p(ims:ime,kms:kme,jms:jme))
  if(.not.allocated(rqccuten_p) ) allocate(rqccuten_p(ims:ime,kms:kme,jms:jme))
  if(.not.allocated(rqicuten_p) ) allocate(rqicuten_p(ims:ime,kms:kme,jms:jme))
  if(.not.allocated(pratec_p)   ) allocate(pratec_p(ims:ime,jms:jme)          )
@@ -165,6 +166,7 @@
  do j = jts,jte
     rthcuten_p(i,k,j) = 0._RKIND
     rqvcuten_p(i,k,j) = 0._RKIND
+    rqv2cuten_p(i,k,j) = 0._RKIND
     rqccuten_p(i,k,j) = 0._RKIND
     rqicuten_p(i,k,j) = 0._RKIND
  enddo
@@ -442,6 +444,7 @@
  if(allocated(cu_act_flag)) deallocate(cu_act_flag)
  if(allocated(rthcuten_p) ) deallocate(rthcuten_p )
  if(allocated(rqvcuten_p) ) deallocate(rqvcuten_p )
+ if(allocated(rqv2cuten_p) ) deallocate(rqv2cuten_p )
  if(allocated(rqccuten_p) ) deallocate(rqccuten_p )
  if(allocated(rqicuten_p) ) deallocate(rqicuten_p )
  if(allocated(pratec_p)   ) deallocate(pratec_p   )
@@ -730,6 +733,7 @@
        utc_hour = utc_h + utc_m/60._RKIND + utc_s/3600._RKIND
        ! The bundled ESMF clock may use 0/0 for an integral second.
        if (sec_den > 0) utc_hour = utc_hour + real(sec_num,RKIND)/sec_den/3600._RKIND
+       rqv2cuten_p = 0._RKIND
        call cu_gf_monan_driver(                                                           &
              dt              = dt_dyn                 , confrq        = dt_cu           , &
              dx_p            = dx_p                   , areaCell      = area_p          , &
@@ -753,6 +757,7 @@
              raincv          = raincv_p               , conprr        = pratec_p        , &
              lightn_dens     = lightn_dens_p          , sigma_deep    = sigma_deep_p    , &
              rthcuten        = rthcuten_p             , rqvcuten      = rqvcuten_p      , & 
+             rqv2cuten       = rqv2cuten_p                                              , &
              rqccuten        = rqccuten_p             , rqicuten      = rqicuten_p      , &
              rucuten         = rucuten_p              , rvcuten       = rvcuten_p       , &
              rbuoyxcuten     = rbuoyxcuten_p          , rcnvcfcuten   = rcnvcfcuten_p   , &
@@ -1299,7 +1304,7 @@
  real(kind=RKIND),dimension(:),pointer  :: xmb_total,xmb_shallow
  real(kind=RKIND),dimension(:,:),pointer:: qc_cu,qi_cu
  real(kind=RKIND),dimension(:,:),pointer:: w0avg
- real(kind=RKIND),dimension(:,:),pointer:: rthcuten,rqvcuten,rqccuten,rqicuten,rqrcuten,rqscuten
+ real(kind=RKIND),dimension(:,:),pointer:: rthcuten,rqvcuten,rqv2cuten,rqccuten,rqicuten,rqrcuten,rqscuten
  real(kind=RKIND),dimension(:,:),pointer:: rucuten,rvcuten
  logical, pointer :: config_apply_lbcs
  integer,dimension(:),pointer:: bdyMaskCell
@@ -1324,6 +1329,7 @@
 
  call mpas_pool_get_array(tend_physics,'rthcuten',rthcuten)
  call mpas_pool_get_array(tend_physics,'rqvcuten',rqvcuten)
+ call mpas_pool_get_array(tend_physics,'rqv2cuten',rqv2cuten)
  call mpas_pool_get_array(tend_physics,'rqccuten',rqccuten)
  call mpas_pool_get_array(tend_physics,'rqicuten',rqicuten)
 
@@ -1334,6 +1340,7 @@
     do k = kts, kte
        rthcuten(k,i) = rthcuten_p(i,k,j)
        rqvcuten(k,i) = rqvcuten_p(i,k,j)
+       rqv2cuten(k,i) = rqv2cuten_p(i,k,j)
        rqccuten(k,i) = rqccuten_p(i,k,j)
        rqicuten(k,i) = rqicuten_p(i,k,j)
     enddo

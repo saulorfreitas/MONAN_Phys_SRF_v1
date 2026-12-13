@@ -2708,6 +2708,7 @@ module init_atm_cases
 
       integer :: nfglevels_actual
       integer, pointer :: index_qv
+      integer, pointer :: index_qv2
 
       integer, dimension(5) :: interp_list
       real (kind=RKIND) :: maskval
@@ -2810,6 +2811,7 @@ module init_atm_cases
       real (kind=RKIND), dimension(:,:), pointer :: ru
       real (kind=RKIND), dimension(:,:), pointer :: rw
       real (kind=RKIND), dimension(:), pointer :: precipw
+      real (kind=RKIND), dimension(:), pointer :: precipw2
       real (kind=RKIND), dimension(:,:), pointer :: uReconstructX
       real (kind=RKIND), dimension(:,:), pointer :: uReconstructY
       real (kind=RKIND), dimension(:,:), pointer :: uReconstructZ
@@ -2932,6 +2934,7 @@ module init_atm_cases
       call mpas_pool_get_array(diag, 'theta', theta)
       call mpas_pool_get_array(diag, 'rho', rho)
       call mpas_pool_get_array(diag_physics, 'precipw', precipw)
+      call mpas_pool_get_array(diag_physics, 'precipw2', precipw2)
       call mpas_pool_get_array(diag, 'uReconstructX', uReconstructX)
       call mpas_pool_get_array(diag, 'uReconstructY', uReconstructY)
       call mpas_pool_get_array(diag, 'uReconstructZ', uReconstructZ)
@@ -2972,6 +2975,7 @@ module init_atm_cases
       nz = nz1 + 1
 
       call mpas_pool_get_dimension(state, 'index_qv', index_qv)
+      call mpas_pool_get_dimension(state, 'index_qv2', index_qv2)
 
       xnutr = 0.
       zd = 12000.
@@ -5245,8 +5249,10 @@ call mpas_log_write('Done with soil consistency check')
       ! 
       do iCell = 1,nCells
          precipw(iCell) = 0.0
+         precipw2(iCell) = 0.0
          do k = 1,nVertLevels
             precipw(iCell) = precipw(iCell) + rho_zz(k,iCell)*scalars(index_qv,k,iCell)*(zgrid(k+1,iCell)-zgrid(k,iCell))
+            precipw2(iCell) = precipw2(iCell) + rho_zz(k,iCell)*scalars(index_qv2,k,iCell)*(zgrid(k+1,iCell)-zgrid(k,iCell))
          end do
       end do
 

@@ -601,6 +601,7 @@
 			<var name="q2"/>
 			<var name="t2m"/>
 			<var name="precipw"/>
+			<var name="precipw2"/>
                         <var name="precipc"/>
                         <var name="precipr"/>
                         <var name="precipi"/>
@@ -855,6 +856,7 @@
 			<var name="rnwfampten"/>
 			<var name="rthcuten"/>
 			<var name="rqvcuten"/>
+			<var name="rqv2cuten"/>
 			<var name="rqccuten"/>
 			<var name="rqicuten"/>
 			<var name="rqrcuten"/>
@@ -1012,6 +1014,7 @@
 			<var name="i_rainnc"/>
 			<var name="rainnc"/>
 			<var name="precipw"/>
+			<var name="precipw2"/>
                         <var name="precipc"/>
                         <var name="precipr"/>
                         <var name="precipi"/>
@@ -1085,6 +1088,7 @@
 			<var name="refl10cm_1km"/>
 			<var name="refl10cm_1km_max"/>
 			<var name="precipw"/>
+			<var name="precipw2"/>
                         <var name="precipc"/>
                         <var name="precipr"/>
                         <var name="precipi"/>
@@ -1275,6 +1279,7 @@
 			<var name="q2"/>
 			<var name="t2m"/>
 			<var name="precipw"/>
+			<var name="precipw2"/>
                         <var name="precipc"/>
                         <var name="precipr"/>
                         <var name="precipi"/>
@@ -1707,6 +1712,9 @@
                         <var name="buoyx" array_group="convection" units="J kg^{-1}"
                              description="Buoyancy excess from the cold pool scheme"
                              packages="gf_monan_cporg"/>
+
+                        <var name="qv2" array_group="passive" units="kg kg^{-1}"
+                             description="Shallow convection tracer mixing ratio"/>
                 </var_array>
 #endif
 
@@ -2070,6 +2078,9 @@
                        <var name="tend_buoyx" name_in_code="buoyx" array_group="convection" units="J kg^{-1} s^{-1}" 
                              description="Tendency of buoyancy excess from the cold pool scheme multiplied by dry air density divided by d(zeta)/dz"
                              packages="gf_monan_cporg"/>
+
+                        <var name="tend_qv2" name_in_code="qv2" array_group="passive" units="kg m^{-3} s^{-1}"
+                             description="Tendency of shallow convection tracer mass per unit volume divided by d(zeta)/dz"/>
                 </var_array>
 #endif
         </var_struct>
@@ -2154,6 +2165,10 @@
                         <var name="lbc_nwfa" name_in_code="nwfa" array_group="number" packages="mp_thompson_aers_in"
                              units="m^{-3} s^{-1}"
                              description="Lateral boundary tendency of water-friendly aerosol number concentration"/>
+
+                        <var name="lbc_qv2" name_in_code="qv2" array_group="passive"
+                             units="kg kg^{-1} s^{-1}"
+                             description="Lateral boundary tendency of shallow convection tracer mixing ratio"/>
                 </var_array>
         </var_struct>
 
@@ -2656,6 +2671,8 @@
 
                 <var name="precipw" type="real" dimensions="nCells Time" units="kg m^{-2}"
                      description="precipitable water"/>
+                <var name="precipw2" type="real" dimensions="nCells Time" units="kg m^{-2}"
+                     description="Vertically integrated shallow convection tracer (qv2)"/>
 
                <var name="precipc" type="real" dimensions="nCells Time" units="kg m^{-2}"
                      description="vertically-integrated cloud water content"/>
@@ -3779,6 +3796,10 @@
 
                 <var name="rqvcuten" type="real" dimensions="nVertLevels nCells Time" units="kg kg^{-1} s^{-1}"
                      description="tendency of water vapor mixing ratio due to cumulus convection"
+                     packages="cu_grell_freitas_in;cu_kain_fritsch_in;cu_ntiedtke_in;cu_gf_monan_in"/>
+
+                <var name="rqv2cuten" type="real" dimensions="nVertLevels nCells Time" units="kg kg^{-1} s^{-1}"
+                     description="tendency of qv2 mixing ratio due to cumulus convection"
                      packages="cu_grell_freitas_in;cu_kain_fritsch_in;cu_ntiedtke_in;cu_gf_monan_in"/>
 
                 <var name="rqccuten" type="real" dimensions="nVertLevels nCells Time" units="kg kg^{-1} s^{-1}"

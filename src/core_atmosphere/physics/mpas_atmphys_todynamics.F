@@ -91,7 +91,7 @@
                                   radt_sw_scheme
 
  integer:: i,iCell,k,n
- integer,pointer:: index_qv,index_qc,index_qr,index_qi,index_qs
+ integer,pointer:: index_qv,index_qv2,index_qc,index_qr,index_qi,index_qs
  integer,pointer:: index_nc,index_ni,index_nifa,index_nwfa
 !-srf
  integer,pointer:: index_cnvcf, index_buoyx
@@ -106,7 +106,7 @@
  real(kind=RKIND),dimension(:,:),pointer:: rthblten,rqvblten,rqcblten, &
                                            rqiblten,rqsblten,rublten,rvblten
  real(kind=RKIND),dimension(:,:),pointer:: rncblten,rniblten,rnifablten,rnwfablten
- real(kind=RKIND),dimension(:,:),pointer:: rthcuten,rqvcuten,rqccuten, &
+ real(kind=RKIND),dimension(:,:),pointer:: rthcuten,rqvcuten,rqv2cuten,rqccuten, &
                                            rqrcuten,rqicuten,rqscuten, &
                                            rucuten,rvcuten
  real(kind=RKIND),dimension(:,:),pointer:: rthratenlw,rthratensw                                    
@@ -146,6 +146,7 @@
  call mpas_pool_get_array(diag ,'tend_u_phys',tend_u_phys)
 
  call mpas_pool_get_dimension(state,'index_qv',index_qv)
+ call mpas_pool_get_dimension(state,'index_qv2',index_qv2)
  call mpas_pool_get_dimension(state,'index_qc',index_qc)
  call mpas_pool_get_dimension(state,'index_qr',index_qr)
  call mpas_pool_get_dimension(state,'index_qi',index_qi)
@@ -177,6 +178,7 @@
  call mpas_pool_get_array(tend_physics,'rvcuten',rvcuten)
  call mpas_pool_get_array(tend_physics,'rthcuten',rthcuten)
  call mpas_pool_get_array(tend_physics,'rqvcuten',rqvcuten)
+ call mpas_pool_get_array(tend_physics,'rqv2cuten',rqv2cuten)
  call mpas_pool_get_array(tend_physics,'rqccuten',rqccuten)
  call mpas_pool_get_array(tend_physics,'rqrcuten',rqrcuten)
  call mpas_pool_get_array(tend_physics,'rqicuten',rqicuten)
@@ -218,6 +220,7 @@
  if(.not. associated(rvcuten) ) allocate(rvcuten(0,0) )
  if(.not. associated(rthcuten)) allocate(rthcuten(0,0))
  if(.not. associated(rqvcuten)) allocate(rqvcuten(0,0))
+ if(.not. associated(rqv2cuten)) allocate(rqv2cuten(0,0))
  if(.not. associated(rqccuten)) allocate(rqccuten(0,0))
  if(.not. associated(rqicuten)) allocate(rqicuten(0,0))
  if(.not. associated(rqrcuten)) allocate(rqrcuten(0,0))
@@ -243,12 +246,12 @@
  call physics_get_tend_work( &
               block,mesh,nCells,nEdges,nCellsSolve,nEdgesSolve,rk_step,dynamics_substep, &
               pbl_scheme,convection_scheme,microp_scheme,radt_lw_scheme,radt_sw_scheme,  &
-              index_qv,index_qc,index_qr,index_qi,index_qs,                              &
+              index_qv,index_qv2,index_qc,index_qr,index_qi,index_qs,                              &
               index_nc,index_ni,index_nifa,index_nwfa,                                   &
               mass,mass_edge,theta_m,scalars,                                            &
               rublten,rvblten,rthblten,rqvblten,rqcblten,rqiblten,rqsblten,              &
               rncblten,rniblten,rnifablten,rnwfablten,                                   &
-              rucuten,rvcuten,rthcuten,rqvcuten,rqccuten,rqrcuten,rqicuten,rqscuten,     &
+              rucuten,rvcuten,rthcuten,rqvcuten,rqv2cuten,rqccuten,rqrcuten,rqicuten,rqscuten,     &
               rthratenlw,rthratensw,rublten_Edge,rucuten_Edge,                           &
               tend_th,tend_rtheta_physics,tend_scalars,tend_ru_physics,tend_u_phys,      &
               exchange_halo_group, &
@@ -267,6 +270,7 @@
  if(size(rvcuten) == 0 ) deallocate(rvcuten )
  if(size(rthcuten) == 0) deallocate(rthcuten)
  if(size(rqvcuten) == 0) deallocate(rqvcuten)
+ if(size(rqv2cuten) == 0) deallocate(rqv2cuten)
  if(size(rqccuten) == 0) deallocate(rqccuten)
  if(size(rqicuten) == 0) deallocate(rqicuten)
  if(size(rqrcuten) == 0) deallocate(rqrcuten)
@@ -313,12 +317,12 @@
  subroutine physics_get_tend_work( &
                     block,mesh,nCells,nEdges,nCellsSolve,nEdgesSolve,rk_step,dynamics_substep, &
                     pbl_scheme,convection_scheme,microp_scheme,radt_lw_scheme,radt_sw_scheme,  &
-                    index_qv,index_qc,index_qr,index_qi,index_qs,                              &
+                    index_qv,index_qv2,index_qc,index_qr,index_qi,index_qs,                              &
                     index_nc,index_ni,index_nifa,index_nwfa,                                   &
                     mass,mass_edge,theta_m,scalars,                                            &
                     rublten,rvblten,rthblten,rqvblten,rqcblten,rqiblten,rqsblten,              &
                     rncblten,rniblten,rnifablten,rnwfablten,                                   &
-                    rucuten,rvcuten,rthcuten,rqvcuten,rqccuten,rqrcuten,rqicuten,rqscuten,     &
+                    rucuten,rvcuten,rthcuten,rqvcuten,rqv2cuten,rqccuten,rqrcuten,rqicuten,rqscuten,     &
                     rthratenlw,rthratensw,rublten_Edge,rucuten_Edge,                           &
                     tend_th,tend_theta,tend_scalars,tend_u,tend_u_phys,                        &
                     exchange_halo_group, &
@@ -345,7 +349,7 @@
 
  integer,intent(in):: nCells,nEdges,nCellsSolve,nEdgesSolve
  integer,intent(in):: rk_step,dynamics_substep
- integer,intent(in):: index_qv,index_qc,index_qr,index_qi,index_qs
+ integer,intent(in):: index_qv,index_qv2,index_qc,index_qr,index_qi,index_qs
  integer,intent(in):: index_nc,index_ni,index_nifa,index_nwfa
 !-srf
     integer, intent(in) :: index_cnvcf,index_buoyx
@@ -372,6 +376,7 @@
  real(kind=RKIND),intent(in),dimension(nVertLevels,nCells+1):: rvcuten
  real(kind=RKIND),intent(in),dimension(nVertLevels,nCells+1):: rthcuten
  real(kind=RKIND),intent(in),dimension(nVertLevels,nCells+1):: rqvcuten
+ real(kind=RKIND),intent(in),dimension(nVertLevels,nCells+1):: rqv2cuten
  real(kind=RKIND),intent(in),dimension(nVertLevels,nCells+1):: rqccuten
  real(kind=RKIND),intent(in),dimension(nVertLevels,nCells+1):: rqrcuten
  real(kind=RKIND),intent(in),dimension(nVertLevels,nCells+1):: rqicuten
@@ -488,6 +493,11 @@
           enddo
 
        case('cu_gf_monan')
+              do i = 1, nCellsSolve
+              do k = 1, nVertLevels
+                 tend_scalars(index_qv2,k,i) = tend_scalars(index_qv2,k,i) + rqv2cuten(k,i)*mass(k,i)
+              enddo
+              enddo
               if (rk_step == 1 .and. dynamics_substep == 1) then
                  call exchange_halo_group(block % domain, 'physics:cuten')
                  call tend_toEdges(block,mesh,rucuten,rvcuten,rucuten_Edge)

@@ -482,7 +482,7 @@
  end if
 
 !... copy updated precipitation from the wrf-physics grid back to the geodesic-dynamics grid:
- call precip_to_MPAS(configs,diag_physics,its,ite)
+ call precip_to_MPAS(configs,state,time_lev,diag_physics,its,ite)
 
 !... copy updated cloud microphysics variables from the wrf-physics grid back to the geodesic-
 !    dynamics grid:
@@ -564,11 +564,13 @@
  end subroutine precip_from_MPAS
 
 !=================================================================================================================
- subroutine precip_to_MPAS(configs,diag_physics,its,ite)
+ subroutine precip_to_MPAS(configs,state,time_lev,diag_physics,its,ite)
 !=================================================================================================================
 
 !input arguments:
  type(mpas_pool_type),intent(in):: configs
+ type(mpas_pool_type),intent(in):: state
+ integer,intent(in):: time_lev
  integer,intent(in):: its,ite
 
 !inout arguments:
@@ -580,6 +582,9 @@
 
  real(kind=RKIND),pointer:: config_bucket_rainnc
  real(kind=RKIND),dimension(:),pointer:: precipw,precipc,precipr,precipi,precipg,precips
+ real(kind=RKIND),dimension(:),pointer:: precipw2
+ real(kind=RKIND),dimension(:,:,:),pointer:: scalars
+ integer,pointer:: index_qv2
  real(kind=RKIND),dimension(:),pointer:: graupelnc,rainnc,snownc
  real(kind=RKIND),dimension(:),pointer:: graupelncv,rainncv,snowncv,sr
 
@@ -594,6 +599,9 @@
 
  call mpas_pool_get_array(diag_physics,'i_rainnc'  ,i_rainnc  )
  call mpas_pool_get_array(diag_physics,'precipw'   ,precipw   )
+ call mpas_pool_get_array(diag_physics,'precipw2'  ,precipw2  )
+ call mpas_pool_get_dimension(state,'index_qv2',index_qv2)
+ call mpas_pool_get_array(state,'scalars',scalars,time_lev)
  call mpas_pool_get_array(diag_physics,'precipc'   ,precipc   )
  call mpas_pool_get_array(diag_physics,'precipr'   ,precipr   )
  call mpas_pool_get_array(diag_physics,'precipi'   ,precipi   )
@@ -610,6 +618,7 @@
 
  do i = its,ite
     precipw(i) = 0._RKIND
+    precipw2(i) = 0._RKIND
     precipc(i) = 0._RKIND
     precipr(i) = 0._RKIND
     precipi(i) = 0._RKIND
@@ -625,6 +634,7 @@
     do k = kts,kte
        rho_a = rho_p(i,k,j) / (1._RKIND + qv_p(i,k,j))
        precipw(i) = precipw(i) + qv_p(i,k,j) * rho_a * dz_p(i,k,j)
+       precipw2(i) = precipw2(i) + scalars(index_qv2,k,i) * rho_a * dz_p(i,k,j)
     enddo
 
     !time-step precipitation:

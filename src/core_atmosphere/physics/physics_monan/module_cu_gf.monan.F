@@ -386,6 +386,7 @@ module module_cu_gf_monan
               ,sigma_deep            &
               ,rthcuten              &
               ,rqvcuten              &
+              ,rqv2cuten              &
               ,rqccuten              &
               ,rqicuten              &
               ,rucuten               &
@@ -460,7 +461,7 @@ module module_cu_gf_monan
       real,dimension(ims:ime,jms:jme)         ,intent(inout):: dp_dens,sh_dens,cg_dens
       real,dimension(ims:ime,jms:jme)         ,intent(inout):: dp_ierr,sh_ierr,cg_ierr
 
-      real,dimension(ims:ime,kms:kme,jms:jme) ,intent(inout):: rthcuten,rqvcuten,rqccuten,rqicuten &
+      real,dimension(ims:ime,kms:kme,jms:jme) ,intent(inout):: rthcuten,rqvcuten,rqv2cuten,rqccuten,rqicuten &
                                                               ,rucuten,rvcuten,rbuoyxcuten,rcnvcfcuten
 
       real,dimension(ims:ime,kms:kme,jms:jme) ,intent(inout):: sub3d_rthcuten        &
@@ -1217,6 +1218,7 @@ module module_cu_gf_monan
                rthcuten (i,k,j) = (outt (k,i,shal) + outt (k,i,deep) + outt (k,i,mid)) *fixout_qv(i) * temp2theta
 
                rqvcuten (i,k,j) = (outq (k,i,shal) + outq (k,i,deep) + outq (k,i,mid)) *fixout_qv(i)
+               rqv2cuten (i,k,j) = (max(0.0, outq(k,i,shal))) *fixout_qv(i)
 
                rqccuten (i,k,j) = (outqc(k,i,shal) + outqc(k,i,deep) + outqc(k,i,mid)) *fixout_qv(i)
 
@@ -1916,7 +1918,8 @@ module module_cu_gf_monan
            !
            !--- cold pool parameterization and convective memory
            !
-           if (convection_tracer == 1 .and. trim(cumulus) /= 'shallow') then
+           if (convection_tracer == 1 .and. trim(cumulus) == 'shallow') then
+              where(wlpool < 0.1) ierr = -100
               call coldPoolConvMem(cumulus,its,itf,kts,kte,ktf,ztexec,zqexec,xland,po,buoy_exc &
                                   ,ierr,cap_max,wlpool,x_add_buoy,min_entr_rate,entr_rate)
            end if
@@ -6004,8 +6007,8 @@ module module_cu_gf_monan
          !-- shallow cumulus active area is for now keept by 0.15 (Zheng 2021 p. commun.)
          !-- k1 is 'slope' of the curve between Wb x (TKE_PBL)**0.5
          !--        and varies between 1.2 (from lidar) to 1.6 (from WRF and SAM models)
-        !xff_shal(10) = p_cloud_area * rho(kbase,i) * p_k1 * sqrt(max(tke_pbl(i),ke_gustfront(i)))
-         xff_shal(10) = p_cloud_area * rho(kbase,i) * p_k1 * sqrt(tke_pbl(i))
+         xff_shal(10) = p_cloud_area * rho(kbase,i) * p_k1 * sqrt(max(tke_pbl(i),0.5*wlpool(i)*wlpool(i)))
+        !xff_shal(10) = p_cloud_area * rho(kbase,i) * p_k1 * sqrt(tke_pbl(i))
          xff_shal(11) = xff_shal(10)
          xff_shal(12) = xff_shal(10)
 

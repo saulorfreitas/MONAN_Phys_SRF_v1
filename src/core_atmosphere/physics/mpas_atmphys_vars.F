@@ -316,6 +316,7 @@
  real(kind=RKIND),dimension(:,:,:),allocatable:: &
     rthcuten_p,       &!
     rqvcuten_p,       &!
+    rqv2cuten_p,       &!
     rqccuten_p,       &!
     rqicuten_p         !
 
