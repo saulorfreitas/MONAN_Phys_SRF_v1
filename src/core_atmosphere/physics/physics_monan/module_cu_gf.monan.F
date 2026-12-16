@@ -1270,7 +1270,7 @@ module module_cu_gf_monan
             enddo
          endif
          
-         if(convection_tracer == 1) then
+         if(convection_tracer > 0) then
              !- source term: downdraft detrainment of buoyancy [ J/kg s^{-1}]
              !- negative sign => source for updraft at the gust front
              do i = its,itf
@@ -1918,9 +1918,14 @@ module module_cu_gf_monan
            !
            !--- cold pool parameterization and convective memory
            !
-           if (convection_tracer == 1 .and. trim(cumulus) == 'shallow') then
-              where(wlpool < 0.1) ierr = -100
+           if (convection_tracer == 2 .and. trim(cumulus) == 'shallow') then
+           !   where(wlpool < 0.1) ierr = -100
               call coldPoolConvMem(cumulus,its,itf,kts,kte,ktf,ztexec,zqexec,xland,po,buoy_exc &
+                                  ,ierr,cap_max,wlpool,x_add_buoy,min_entr_rate,entr_rate)
+           endif
+           if (convection_tracer > 0 .and. trim(cumulus) == 'deep') then
+             !if (trim(cumulus) == 'shallow') where(wlpool < 0.1) ierr = -100
+               call coldPoolConvMem(cumulus,its,itf,kts,kte,ktf,ztexec,zqexec,xland,po,buoy_exc &
                                   ,ierr,cap_max,wlpool,x_add_buoy,min_entr_rate,entr_rate)
            end if
            !
@@ -2093,7 +2098,7 @@ module module_cu_gf_monan
       !
       !-- gust front impact on removal instability time-scale and trigger function based on KE > CIN
       !
-      if(convection_tracer == 1) then 
+      if(convection_tracer > 0) then 
             wlpool_bcon  (:) = wlpool(:)
             ke_gustfront (:) = 0.5 * max(wlpool_bcon(:)**2,  zws(:)**2) + 1.e-6
             if(cumulus /= 'shallow')then
@@ -2532,7 +2537,7 @@ module module_cu_gf_monan
          !var2d1(:) = bulk_wshear_factor(:)
          !var2d2(:) = E_tilde(:)
          !var2d2(:) = x_add_buoy(:)/c_cp
-         !if( adv_trigger == 0 .and. convection_tracer == 1) then 
+         !if( adv_trigger == 0 .and. convection_tracer > 0) then 
          !   do i=its,itf
          !      var2d2(i) = maxval( buoy_exc(kts:ktop(i),i) )
          !      var2d1(i) = p_cwv_ave(i)
@@ -3182,7 +3187,7 @@ module module_cu_gf_monan
       !- at leading edge of the cold pool gust front as a surplus
       !- for the mass flux already determined.
       !-
-      if(convection_tracer == 1 .and. add_coldpool_clos == 1) then 
+      if(convection_tracer > 0 .and. add_coldpool_clos == 1) then 
             do vtp_index = get_num_elements(vec_ok),1,-1
                i = get_data_value(vec_ok,vtp_index)
                if(xk(i) < 0.) then 
@@ -4688,7 +4693,7 @@ module module_cu_gf_monan
             !endif
             !---
             go to 333
-            if(convection_tracer == 1) then
+            if(convection_tracer > 0) then
                   if(cap_max(i) < depth_neg_buoy(i) .and. buoy_exc(kbcon(i),i) < mx_buoy1) then
                         ierr(i)=30 ; is_removed = remove(vec_ok, i)
                         ierrc(i)="could not find reasonable kbcon in cup_cloud_limits"
@@ -5382,7 +5387,7 @@ module module_cu_gf_monan
       !- at leading edge of the cold pool gust front as a surplus
       !- for the mass flux already determined.
       !-
-      if(convection_tracer == 1 .and. add_coldpool_clos == 1) then 
+      if(convection_tracer > 0 .and. add_coldpool_clos == 1) then 
          if(ichoice == 10 .or. ichoice == 0)then
             do vtp_index = get_num_elements(vec_ok),1,-1 ; i = get_data_value(vec_ok,vtp_index)
                if(xk(i) < 0.) then 
@@ -6007,8 +6012,12 @@ module module_cu_gf_monan
          !-- shallow cumulus active area is for now keept by 0.15 (Zheng 2021 p. commun.)
          !-- k1 is 'slope' of the curve between Wb x (TKE_PBL)**0.5
          !--        and varies between 1.2 (from lidar) to 1.6 (from WRF and SAM models)
-         xff_shal(10) = p_cloud_area * rho(kbase,i) * p_k1 * sqrt(max(tke_pbl(i),0.5*wlpool(i)*wlpool(i)))
-        !xff_shal(10) = p_cloud_area * rho(kbase,i) * p_k1 * sqrt(tke_pbl(i))
+         if(convection_tracer == 2) then
+          xff_shal(10) = p_cloud_area * rho(kbase,i) * p_k1 * sqrt(max(tke_pbl(i),0.5*wlpool(i)*wlpool(i)))
+         else
+          xff_shal(10) = p_cloud_area * rho(kbase,i) * p_k1 * sqrt(tke_pbl(i))
+         endif
+         
          xff_shal(11) = xff_shal(10)
          xff_shal(12) = xff_shal(10)
 
@@ -6550,7 +6559,7 @@ module module_cu_gf_monan
             add_coldpool_trig = 0
             use_memory        = 0
          else
-            convection_tracer = 1
+         !   convection_tracer = 1
          !   add_coldpool_clos = 2
          !   add_coldpool_trig = 2
          !   use_memory        = 222
@@ -7223,7 +7232,7 @@ module module_cu_gf_monan
          endif
          klcl(i)=k22(i)
            
-         if( cumulus == 'deep' .and. convection_tracer == 1 .and. use_memory == 333) then
+         if( cumulus == 'deep' .and. convection_tracer > 0 .and. use_memory == 333) then
               x_add =  x_add_buoy(i)/c_alvl
          else
               x_add = max(0.,zqexec(i))
@@ -7234,7 +7243,7 @@ module module_cu_gf_monan
          call get_cloud_bc(cumulus,ave_layer,kts,kte,ktf,xland(i),po(kts:kte,i),q_cup (kts:kte,i),rlll,k22(i),x_add, &
       point_source=point_src)
            
-         if( cumulus == 'deep' .and. convection_tracer == 1 .and. use_memory == 333) then
+         if( cumulus == 'deep' .and. convection_tracer > 0 .and. use_memory == 333) then
               x_add = 0.
          else
               x_add = max(0.,ztexec(i))
@@ -9025,7 +9034,7 @@ module module_cu_gf_monan
                           ,13.0e-4 & !shallow
                           ,20.0e-4 & !mid
                          /)
-      cum_min_up_cld_frc= (/0.04,  0.10,  0.08/) ! deep, shallow, congestus
+      cum_min_up_cld_frc= (/0.02,  0.07,  0.05/) ! deep, shallow, congestus
       use_lcl_ctrl_entr = 0
       use_pass_cloudvol = 0
       use_rhu_ctrl_entr = 0
@@ -9055,15 +9064,15 @@ module module_cu_gf_monan
       use_scale_dep     = 1 
       sig_factor        = 0.3
       
-      dicycle           = 2 
+      dicycle           = 3 
       cum_t_star        = (/1., -99., -99./)
       use_elev_conv     = 1
       downdraft         = 1   
       use_rebcb         = 1 
       irainevap         = 0
       cum_fr_min_entr   = (/0.01, 0.1, 0.1/)
-      cum_max_edt_land  = (/0.30, 0.00, 0.30/)
-      cum_max_edt_ocean = (/0.45, 0.00, 0.40/)
+      cum_max_edt_land  = (/0.40, 0.00, 0.30/)
+      cum_max_edt_ocean = (/0.55, 0.00, 0.40/)
       cum_use_excess    = (/1, 1, 1/)
       cum_ave_layer     = (/50., 30., 30./)
       cum_min_cloud_depth=(/200., 70., 150./)
@@ -9081,7 +9090,7 @@ module module_cu_gf_monan
       c0_mid            = 1.5e-3
       c0_shal           = 1.e-3    
       qrc_crit          = 1.e-4 
-      n_cldrop          = 200.0  
+      n_cldrop          = 100.0  
 
       use_momentum_transp = 1   
       lambau_deep       = 0.0 
@@ -10394,7 +10403,7 @@ module module_cu_gf_monan
                 endif
             endif
 
-            if(cumulus /= 'shallow' .and. convection_tracer == 1 .and. add_coldpool_clos > 0)  then 
+            if(cumulus /= 'shallow' .and. convection_tracer > 0 .and. add_coldpool_clos > 0)  then 
                !-----------------------------------------------------
                !- add the mass flux associated to the vertical velocity
                !- at leading edge of the cold pool gust front as a surplus
@@ -11657,7 +11666,7 @@ module module_cu_gf_monan
           if (dicycle == 3) then
                 ! Apply the original mode-2 check, but retain eligible nighttime
                 ! cold-pool columns for the remaining deep-convection closures.
-                check_night_cp = present(utc_hour) .and. use_elev_conv == 1 .and. convection_tracer == 1
+                check_night_cp = present(utc_hour) .and. use_elev_conv == 1 .and. convection_tracer > 0
                 ierr_24 = -99
                 do vtp_index = get_num_elements(vec_ok),1,-1
                    i = get_data_value(vec_ok,vtp_index)
