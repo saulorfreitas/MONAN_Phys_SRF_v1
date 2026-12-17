@@ -2372,7 +2372,8 @@ module module_cu_gf_monan
 
                   call cup_forcing_ens_shal(itf,ktf,its,ite,kts,kte,dtime,ichoice,ierrc,ierr,klcl,kpbl,kbcon,k22,ktop  &
                                            ,xmb,tsur,cape,h_sfc_flux,le_sfc_flux,zws,po, hco, heo_cup,po_cup,t_cup     &
-                                           ,dhdt,rho,xff_shal,xf_dicycle,tke_pbl,wlpool_bcon,xf_coldpool,ke_gustfront)
+                                           ,dhdt,rho,xff_shal,xf_dicycle,tke_pbl,wlpool_bcon,xf_coldpool,ke_gustfront  &
+                                           ,-mpas_cin)
             endif
 
       else
@@ -2529,14 +2530,14 @@ module module_cu_gf_monan
       endif
       !--- for outputs (only deep plume)
       !
-      if( trim(cumulus) == 'deep') then
-         !var2d1(:) = aa1(:)
-         !var2d2(:) = aa1_bl(:)
+      if( trim(cumulus) == 'shallow') then
+         !var2d1(:) = cin1(:)
+          var2d1(:) = mpas_cin(:)
          !var2d1(:) = vshear2(:)
          !var2d1(:) = entr_rate(:)*1000.
          !var2d1(:) = bulk_wshear_factor(:)
          !var2d2(:) = E_tilde(:)
-         !var2d2(:) = x_add_buoy(:)/c_cp
+          var2d2(:) = x_add_buoy(:)/c_cp
          !if( adv_trigger == 0 .and. convection_tracer > 0) then 
          !   do i=its,itf
          !      var2d2(i) = maxval( buoy_exc(kts:ktop(i),i) )
@@ -5916,14 +5917,14 @@ module module_cu_gf_monan
                                   ,klcl,kpbl,kbcon,k22,ktop,xmb,tsur,cape,h_sfc_flux &
                                   ,le_sfc_flux,zws,po, hco, heo_cup,po_cup,t_cup,dhdt&
                                   ,rho,xff_shal2d,xf_dicycle,tke_pbl,wlpool          &
-                                  ,xf_coldpool,ke_gustfront)
+                                  ,xf_coldpool,ke_gustfront,cin1)
 
       implicit none
       integer                     ,intent (in)   :: itf,ktf,its,ite, kts,kte,ichoice
       integer ,dimension (:)      ,intent (in)   :: klcl,kpbl,kbcon,k22,ktop
       real                        ,intent (in)   :: dtime
       real    ,dimension (:)      ,intent (in)   :: tsur,cape,h_sfc_flux,le_sfc_flux &
-                                                   ,zws,tke_pbl,wlpool,ke_gustfront
+                                                   ,zws,tke_pbl,wlpool,ke_gustfront,cin1
       real    ,dimension (:,:)    ,intent (in)   :: po,hco,heo_cup,po_cup,t_cup,dhdt,rho
  
       integer ,dimension (:)      ,intent (in)   :: ierr
@@ -5934,11 +5935,12 @@ module module_cu_gf_monan
       !---local vars
       real   ,dimension (its:ite)    :: xmbmax
       integer :: i,k,kbase,vtp_index
-      real    :: blqe,trash,tcold,fin,fsum,efic,thot,dp
+      real    :: blqe,trash,tcold,fin,fsum,efic,thot,dp,ke_gf,w_cb
       real    ,dimension (shall_closures)  :: xff_shal
       !-- tuning numbers for the TKE-based closure for shallow convection   
      !real,parameter :: p_k1 = 1.2, p_cloud_area = 0.15
       real,parameter :: p_k1 = 1.2, p_cloud_area = 0.10
+      real, parameter :: c2 = 1.
 
       !
       xmb       (:)     = 0.
@@ -6013,9 +6015,12 @@ module module_cu_gf_monan
          !-- k1 is 'slope' of the curve between Wb x (TKE_PBL)**0.5
          !--        and varies between 1.2 (from lidar) to 1.6 (from WRF and SAM models)
          if(convection_tracer == 2) then
-          xff_shal(10) = p_cloud_area * rho(kbase,i) * p_k1 * sqrt(max(tke_pbl(i),0.5*wlpool(i)*wlpool(i)))
+            ke_gf = 0.5*wlpool(i)**2 + 1.0e-6
+            w_cb  = wlpool(i) * exp (-c2* abs(min(cin1(i),0.))/ke_gf)
+            ke_gf = 0.5*w_cb**2.
+            xff_shal(10) = p_cloud_area * rho(kbase,i) * p_k1 * sqrt(max(tke_pbl(i),ke_gf))
          else
-          xff_shal(10) = p_cloud_area * rho(kbase,i) * p_k1 * sqrt(tke_pbl(i))
+            xff_shal(10) = p_cloud_area * rho(kbase,i) * p_k1 * sqrt(tke_pbl(i))
          endif
          
          xff_shal(11) = xff_shal(10)
@@ -7679,7 +7684,7 @@ module module_cu_gf_monan
          !--- check if ktop is above 700hpa layer for shallow convection
          do vtp_index = get_num_elements(vec_ok),1,-1
             i = get_data_value(vec_ok,vtp_index)
-            min_shall_top=600.
+            min_shall_top=500.
             !if(icumulus_gf(mid) == OFF) min_shall_top=550.
             cloud_depth =  po_cup(kbcon(i),i)-po_cup(ktop(i),i)
             if(po_cup(ktop(i),i) < min_shall_top .or. cloud_depth < min_cloud_depth ) then
