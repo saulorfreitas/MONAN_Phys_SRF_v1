@@ -146,11 +146,16 @@
  call mpas_pool_get_array(diag_physics,'sfc_albedo',sfc_albedo)
  call mpas_pool_get_array(diag_physics,'swddir'    ,swddir    )
  call mpas_pool_get_array(diag_physics,'swddif'    ,swddif    )
- call mpas_pool_get_array(diag_physics,'sr'        ,sr        )
- call mpas_pool_get_array(diag_physics,'raincv'    ,raincv    )
- call mpas_pool_get_array(diag_physics,'rainncv'   ,rainncv   )
- call mpas_pool_get_array(diag_physics,'snowncv'   ,snowncv   )
- call mpas_pool_get_array(diag_physics,'graupelncv',graupelncv)
+ call mpas_pool_get_array(diag_physics,'raincv',raincv)
+ if (microp_scheme .ne. 'off') then
+    call mpas_pool_get_array(diag_physics,'rainncv',rainncv)
+ endif
+ select case (trim(microp_scheme))
+    case ('mp_thompson','mp_thompson_aerosols','mp_wsm6')
+       call mpas_pool_get_array(diag_physics,'sr',sr)
+       call mpas_pool_get_array(diag_physics,'snowncv',snowncv)
+       call mpas_pool_get_array(diag_physics,'graupelncv',graupelncv)
+ end select
 
  do i = its,ite
     mpas_noahmp%coszen(i)     = coszr(i)
@@ -174,31 +179,33 @@
  enddo
 
 !--- calculation of the instantaneous precipitation rates of rain and snow:
- if(microp_scheme .ne. 'off') then
+ do i = its,ite
+    mpas_noahmp%sr(i)         = 0.
+    mpas_noahmp%rainncv(i)    = 0.
+    mpas_noahmp%snowncv(i)    = 0.
+    mpas_noahmp%graupelncv(i) = 0.
+    mpas_noahmp%mp_rainnc(i)  = 0.
+    mpas_noahmp%mp_snow(i)    = 0.
+    mpas_noahmp%mp_graup(i)   = 0.
+ enddo
+ if (microp_scheme .ne. 'off') then
     do i = its,ite
-       mpas_noahmp%sr(i) = sr(i)
-       mpas_noahmp%rainncv(i)    = rainncv(i)
-       mpas_noahmp%snowncv(i)    = snowncv(i)
-       mpas_noahmp%graupelncv(i) = graupelncv(i)
-       mpas_noahmp%rainbl(i)     = mpas_noahmp%rainbl(i) + mpas_noahmp%rainncv(i)
-       mpas_noahmp%snowbl(i)     = mpas_noahmp%snowbl(i) + mpas_noahmp%snowncv(i)
-
-       mpas_noahmp%mp_rainnc(i)  = rainncv(i)
-       mpas_noahmp%mp_snow(i)    = snowncv(i)
-       mpas_noahmp%mp_graup(i)   = graupelncv(i)
-    enddo
- else
-    do i = its,ite
-       mpas_noahmp%sr(i) = 0.
-       mpas_noahmp%rainncv(i)    = 0.
-       mpas_noahmp%snowncv(i)    = 0.
-       mpas_noahmp%graupelncv(i) = 0.
-
-       mpas_noahmp%mp_rainnc(i)  = 0.
-       mpas_noahmp%mp_snow(i)    = 0.
-       mpas_noahmp%mp_graup(i)   = 0.
+       mpas_noahmp%rainncv(i)   = rainncv(i)
+       mpas_noahmp%mp_rainnc(i) = rainncv(i)
+       mpas_noahmp%rainbl(i)    = mpas_noahmp%rainbl(i) + rainncv(i)
     enddo
  endif
+ select case (trim(microp_scheme))
+    case ('mp_thompson','mp_thompson_aerosols','mp_wsm6')
+       do i = its,ite
+          mpas_noahmp%sr(i)         = sr(i)
+          mpas_noahmp%snowncv(i)    = snowncv(i)
+          mpas_noahmp%graupelncv(i) = graupelncv(i)
+          mpas_noahmp%mp_snow(i)    = snowncv(i)
+          mpas_noahmp%mp_graup(i)   = graupelncv(i)
+          mpas_noahmp%snowbl(i)     = mpas_noahmp%snowbl(i) + snowncv(i)
+       enddo
+ end select
  if(convection_scheme .ne. 'off') then
     do i = its,ite
        mpas_noahmp%raincv(i) = raincv(i)
