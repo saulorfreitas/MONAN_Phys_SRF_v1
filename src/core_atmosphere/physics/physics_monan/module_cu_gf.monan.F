@@ -628,8 +628,6 @@ module module_cu_gf_monan
       stochastic_sig(:,:) = 1.0  
       aot500        (:,:) = 0.0
       col_sat       (:,:) = 0.0  !falta 
-
-      return
       !----------------------------------------------------------------------
       !print*, 'domain', its,itf,ite,kts,ktf,kte,jts,jtf,jte
       !print*,'ins---',maxval(conprr(its:ite,jts:jte))*3600 &
@@ -2532,7 +2530,7 @@ module module_cu_gf_monan
       endif
       !--- for outputs (only deep plume)
       !
-      if( trim(cumulus) == 'shallow') then
+      if( trim(cumulus) == 'deep') then
          !var2d1(:) = cin1(:)
           var2d1(:) = mpas_cin(:)
          !var2d1(:) = vshear2(:)
@@ -5634,7 +5632,7 @@ module module_cu_gf_monan
 
       if(cumulus == 'shallow') then
          RH_cr_OCEAN   = 1.0
-         RH_cr_LAND    = 1.0
+         RH_cr_LAND    = 0.9
          eff_c_conv(:) = min(0.2,max(xmb(:),c_conv))
       else
          RH_cr_OCEAN   = 0.99 !test 0.90
