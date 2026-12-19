@@ -7680,7 +7680,7 @@ module module_cu_gf_monan
                ktop(i) = min(ktop(i),k_inv_layers(shal,i))
             enddo
          endif
-
+ 
          !--- check if ktop is above 700hpa layer for shallow convection
          do vtp_index = get_num_elements(vec_ok),1,-1
             i = get_data_value(vec_ok,vtp_index)
