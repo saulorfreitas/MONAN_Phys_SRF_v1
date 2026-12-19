@@ -5628,7 +5628,7 @@ module module_cu_gf_monan
 
       if(cumulus == 'shallow') then
          RH_cr_OCEAN   = 1.0
-         RH_cr_LAND    = 0.9
+         RH_cr_LAND    = 1.0
          eff_c_conv(:) = min(0.2,max(xmb(:),c_conv))
       else
          RH_cr_OCEAN   = 0.99 !test 0.90
