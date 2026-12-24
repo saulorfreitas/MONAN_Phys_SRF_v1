@@ -20,7 +20,11 @@
 !srf real(kind=kind_phys),parameter,private:: r0 = .8e-5    ! 8 microm  in contrast to 10 micro m
  real(kind=kind_phys),parameter,private:: r0 = 10.e-6       ! 10 microm
  real(kind=kind_phys),parameter,private:: peaut = .55       ! collection efficiency
- real(kind=kind_phys),parameter,private:: xncr = 3.e8       ! maritime cloud in contrast to 3.e8 in tc80
+ ! Independent build-time switches. Defaults reproduce the restored WSM6 configuration.
+ logical, parameter, public :: use_exp03 = .true.   ! size-dependent efficiency
+ logical, parameter, public :: use_exp15 = .false.  ! land-dependent droplet number
+ real(kind=kind_phys), parameter :: xncr = 3.e8_kind_phys  ! reference number [m^-3]
+ public :: wsm6_number
  real(kind=kind_phys),parameter,private:: xmyu = 1.718e-5   ! the dynamic viscosity kgm-1s-1
  real(kind=kind_phys),parameter,private:: avts = 11.72      ! a constant for terminal velocity of snow
  real(kind=kind_phys),parameter,private:: bvts = .41        ! a constant for terminal velocity of snow
@@ -65,6 +69,14 @@
 
 
  contains
+
+ elemental real(kind=kind_phys) function wsm6_number(land_fraction) result(nc)
+   real(kind=kind_phys), intent(in) :: land_fraction
+   ! Convert cm^-3 to m^-3 once for all cloud-water processes.
+   nc = xncr
+   if (use_exp15) nc = (100._kind_phys + 200._kind_phys * &
+       max(0._kind_phys,min(1._kind_phys,land_fraction))) * 1.e6_kind_phys
+ end function wsm6_number
 
 
 !=================================================================================================================
@@ -216,7 +228,7 @@
                         xlv0,xlf0,den0,denr,cliq,cice,psat,   &
                         rain,rainncv,sr,snow,snowncv,graupel, &
                         graupelncv,rainprod2d,evapprod2d,     &
-                        its,ite,kts,kte,errmsg,errflg         &
+                        its,ite,kts,kte,errmsg,errflg,nc      &
                        )
 !=================================================================================================================!
 !  This code is a 6-class GRAUPEL phase microphyiscs scheme (WSM6) of the
@@ -259,6 +271,7 @@
 
 !input arguments:
  integer,intent(in):: its,ite,kts,kte
+ real(kind=kind_phys),intent(in):: nc(its:ite) ! droplets per m^3
 
  real(kind=kind_phys),intent(in),dimension(its:,:)::              &
                                                              den, &
@@ -405,7 +418,6 @@
  real(kind=kind_phys) :: rho_ratio, qc0_local, qck1_local
  real(kind=kind_phys), parameter :: aut_exp = 3.0_kind_phys
  ! EXP03: size-dependent cloud collection efficiency
- logical, parameter :: use_exp03 = .true.
  real(kind=kind_phys), parameter :: rstar_aut = 12.0e-6_kind_phys
  real(kind=kind_phys), parameter :: p_eff_aut = 6.0_kind_phys
  real(kind=kind_phys) :: rvol_aut, f_eff_aut
@@ -808,10 +820,10 @@
 !---------------------------------------------------------------
        if(supcol.gt.0..and.qc(i,k).gt.qmin) then
 !        pfrzdtc = min(pfrz1*(exp(pfrz2*supcol)-1.)                         &
-!                * den(i,k)/denr/xncr*qc(i,k)**2*dtcld,qc(i,k))
+!                * den(i,k)/denr/nc(i)*qc(i,k)**2*dtcld,qc(i,k))
          supcolt=min(supcol,50.)
          pfrzdtc = min(pfrz1*(exp(pfrz2*supcolt)-1.)                        &
-                 * den(i,k)/denr/xncr*qc(i,k)*qc(i,k)*dtcld,qc(i,k))
+                 * den(i,k)/denr/nc(i)*qc(i,k)*qc(i,k)*dtcld,qc(i,k))
          qi(i,k) = qi(i,k) + pfrzdtc
          t(i,k) = t(i,k) + xlf/cpm(i,k)*pfrzdtc
          qc(i,k) = qc(i,k)-pfrzdtc
@@ -884,6 +896,11 @@
        rho_ratio = den(i,k)/den0
        qc0_local = qc0/rho_ratio
        qck1_local = qck1*rho_ratio**(4.0_kind_phys/3.0_kind_phys)
+       ! Reference constants include xncr. Preserve the local density factors.
+       if (use_exp15) then
+         qc0_local = qc0_local*(nc(i)/xncr)
+         qck1_local = qck1_local*(xncr/nc(i))**(1._kind_phys/3._kind_phys)
+       end if
        praut(i,k) = 0.0_kind_phys
        if(qc(i,k).gt.qc0_local) then
          praut(i,k) = qck1_local*qc(i,k)**(7.0_kind_phys/3.0_kind_phys) &
@@ -891,7 +908,7 @@
          ! qck1 already contains peaut; apply only a relative factor.
          if (use_exp03) then
            rvol_aut = (3.0_kind_phys*den(i,k)*qc(i,k) / &
-                      (4.0_kind_phys*pi*denr*xncr))** &
+                      (4.0_kind_phys*pi*denr*nc(i)))** &
                       (1.0_kind_phys/3.0_kind_phys)
            f_eff_aut = 1.0_kind_phys / &
                        (1.0_kind_phys+(rstar_aut/rvol_aut)**p_eff_aut)
@@ -1953,15 +1970,12 @@
                 cycle find_kb
              endif
           enddo find_kb
-          find_kt : do kk=kt,km
-             if( zi(k+1).le.za(kk) ) then
-                kt = kk
-                exit find_kt
-             else
-                cycle find_kt
-             endif
+          ! Include the uppermost arrival interface. If the search runs past
+          ! it, kk = km+2 selects the zero-mass layer kt = km+1 above it.
+          find_kt : do kk=kt,km+1
+             if (zi(k+1).le.za(kk)) exit find_kt
           enddo find_kt
-          kt = kt - 1
+          kt = kk - 1
 ! compute q with piecewise constant method
           if( kt.eq.kb ) then
              tl=(zi(k)-za(kb))/dza(kb)
@@ -2223,15 +2237,12 @@
                    cycle find_kb
                 endif
              enddo find_kb
-             find_kt : do kk=kt,km
-                if( zi(k+1).le.za(kk) ) then
-                   kt = kk
-                   exit find_kt
-                else
-                   cycle find_kt
-                endif
+             ! Include the uppermost arrival interface. If the search runs past
+             ! it, kk = km+2 selects the zero-mass layer kt = km+1 above it.
+             find_kt : do kk=kt,km+1
+                if (zi(k+1).le.za(kk)) exit find_kt
              enddo find_kt
-             kt = kt - 1
+             kt = kk - 1
 ! compute q with piecewise constant method
              if( kt.eq.kb ) then
                 tl=(zi(k)-za(kb))/dza(kb)

@@ -58,7 +58,7 @@
 !!
  subroutine mp_wsm6_effectRad_run(do_microp_re,t,qc,qi,qs,rho,qmin,t0c,re_qc_bg,re_qi_bg,re_qs_bg, &
                                   re_qc_max,re_qi_max,re_qs_max,re_qc,re_qi,re_qs,its,ite,kts,kte, &
-                                  errmsg,errflg)
+                                  errmsg,errflg,nc)
 !=================================================================================================================
 !  Compute radiation effective radii of cloud water, ice, and snow for
 !  single-moment microphysics.
@@ -108,7 +108,7 @@
 !..Mass power law relations:  mass = am*D**bm
  real(kind=kind_phys),parameter:: bm_r = 3.0
  real(kind=kind_phys),parameter:: obmr = 1.0/bm_r
- real(kind=kind_phys),parameter:: nc0  = 3.E8
+ real(kind=kind_phys),intent(in):: nc(its:ite) ! droplets per m^3
 
 !-----------------------------------------------------------------------------------------------------------------
 
@@ -150,7 +150,7 @@
    do k = kts,kte
      do i = its,ite
        if (rqc(i,k).le.R1) CYCLE
-       lamdac = (pidnc*nc0/rqc(i,k))**obmr
+       lamdac = (pidnc*nc(i)/rqc(i,k))**obmr
        re_qc(i,k) =  max(2.51E-6,min(1.5*(1.0/lamdac),re_qc_max))
      enddo
    enddo

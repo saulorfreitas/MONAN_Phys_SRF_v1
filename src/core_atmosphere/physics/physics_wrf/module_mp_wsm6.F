@@ -1,8 +1,7 @@
  module module_mp_wsm6
- use mpas_log
  use mpas_kind_types,only: RKIND
 
- use mp_wsm6,only: mp_wsm6_run
+ use mp_wsm6,only: mp_wsm6_run,wsm6_number
  use mp_wsm6_effectrad,only: mp_wsm6_effectRad_run
 
 
@@ -26,7 +25,7 @@
                  ids,ide,jds,jde,kds,kde,                         &
                  ims,ime,jms,jme,kms,kme,                         &
                  its,ite,jts,jte,kts,kte,                         &
-                 errmsg,errflg                                    &
+                 errmsg,errflg,land_fraction                      &
 #if(WRF_CHEM == 1)
                  ,wetscav_on,evapprod,rainprod                    &
 #endif
@@ -39,6 +38,9 @@
  integer,intent(in):: ids,ide,jds,jde,kds,kde, &
                       ims,ime,jms,jme,kms,kme, &
                       its,ite,jts,jte,kts,kte
+
+ real(kind=RKIND),intent(in):: land_fraction(its:ite)
+ real(kind=RKIND):: nc(its:ite)
 
  integer,intent(in):: has_reqc,has_reqi,has_reqs
  integer,intent(in),optional:: do_radar_ref
@@ -109,6 +111,7 @@
 
 !-----------------------------------------------------------------------------------------------------------------
 
+ nc = wsm6_number(land_fraction)
  do j = jts,jte
 
     do i = its,ite
@@ -151,7 +154,7 @@
                  xlf0=xlf0,den0=den0,denr=denr,cliq=cliq,cice=cice,psat=psat,     &
                  rain=rain_hv,rainncv=rainncv_hv,sr=sr_hv,snow=snow_hv,           &
                  snowncv=snowncv_hv,graupel=graupel_hv,graupelncv=graupelncv_hv,  &
-                 its=its,ite=ite,kts=kts,kte=kte,errmsg=errmsg,errflg=errflg      &
+                 its=its,ite=ite,kts=kts,kte=kte,errmsg=errmsg,errflg=errflg,nc=nc &
 #if(WRF_CHEM == 1)
                  ,rainprod2d=rainprod_hv,evapprod2d=evapprodhv                    &
 #endif
@@ -220,7 +223,7 @@
 
      call  mp_wsm6_effectRad_run(do_microp_re,t_hv,qc_hv,qi_hv,qs_hv,den_hv,qmin,t0c, &
                    re_qc_bg,re_qi_bg,re_qs_bg,re_qc_max,re_qi_max,re_qs_max,re_qc_hv, &
-                   re_qi_hv,re_qs_hv,its,ite,kts,kte,errmsg,errflg)
+                   re_qi_hv,re_qs_hv,its,ite,kts,kte,errmsg,errflg,nc)
 
      do k = kts,kte
         do i = its,ite

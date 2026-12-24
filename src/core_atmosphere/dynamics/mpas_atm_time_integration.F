@@ -863,7 +863,7 @@ module atm_time_integration
 
       type (mpas_pool_type), pointer :: state
       type (mpas_pool_type), pointer :: diag
-      type (mpas_pool_type), pointer :: diag_physics
+      type (mpas_pool_type), pointer :: diag_physics, sfc_input
       type (mpas_pool_type), pointer :: mesh
       type (mpas_pool_type), pointer :: tend
       type (mpas_pool_type), pointer :: tend_physics => null()
@@ -913,6 +913,7 @@ module atm_time_integration
       call mpas_pool_get_subpool(block % structs, 'tend_physics', tend_physics)
 #ifdef DO_PHYSICS
       call mpas_pool_get_subpool(block % structs, 'diag_physics', diag_physics)
+      call mpas_pool_get_subpool(block % structs, 'sfc_input', sfc_input)
 #endif
 
       !
@@ -1660,7 +1661,7 @@ module atm_time_integration
 !$OMP PARALLEL DO
         do thread=1,nThreads
            call driver_microphysics ( block % configs, mesh, state, 2, diag, diag_physics, tend_physics, tend, itimestep, &
-                                      cellSolveThreadStart(thread), cellSolveThreadEnd(thread))
+                                      cellSolveThreadStart(thread), cellSolveThreadEnd(thread), sfc_input)
         end do
 !$OMP END PARALLEL DO
         call mpas_timer_stop('microphysics')

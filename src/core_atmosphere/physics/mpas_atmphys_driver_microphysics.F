@@ -314,10 +314,15 @@
  end subroutine init_microphysics
 
 !=================================================================================================================
- subroutine driver_microphysics(configs,mesh,state,time_lev,diag,diag_physics,tend_physics,tend,itimestep,its,ite)
+ subroutine driver_microphysics(configs,mesh,state,time_lev,diag,diag_physics,tend_physics,tend,itimestep,its,ite,sfc_input)
 !=================================================================================================================
 
  use mpas_constants, only : rvord
+ use mp_wsm6, only: use_exp15
+
+ type(mpas_pool_type),intent(in):: sfc_input
+ real(kind=RKIND),pointer:: frac(:)
+ integer,pointer:: mask(:)
 
 !input arguments:
  type(mpas_pool_type),intent(in):: configs
@@ -339,6 +344,7 @@
 
 !local variables and arrays:
  integer:: istep
+ real(kind=RKIND):: land_fraction(its:ite)
 
 !CCPP-compliant flags:
  character(len=StrKIND):: errmsg
@@ -436,7 +442,16 @@
 
     case ("mp_wsm6")
        call mpas_timer_start('mp_wsm6')
-       call wsm6( &
+       land_fraction = 0._RKIND
+       if (use_exp15) then
+          call mpas_pool_get_array(sfc_input,'landfrac',frac)
+          call mpas_pool_get_array(sfc_input,'landmask',mask)
+          land_fraction = real(mask(its:ite),RKIND)
+          where (frac(its:ite) >= 0._RKIND .and. frac(its:ite) <= 1._RKIND)
+             land_fraction = frac(its:ite)
+          end where
+       end if
+       call wsm6( land_fraction=land_fraction, &
                   th        = th_p        , q          = qv_p         , qc        = qc_p      , &
                   qr        = qr_p        , qi         = qi_p         , qs        = qs_p      , &
                   qg        = qg_p        , den        = rho_p        , pii       = pi_p      , &
