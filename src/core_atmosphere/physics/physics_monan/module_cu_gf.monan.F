@@ -3357,7 +3357,8 @@ module module_cu_gf_monan
       integer, parameter :: n_smooth=1
       real, parameter :: qrc_crit_yin_ref=-500.*log(2000./9500)*1.e-6/0.93
       real, parameter :: peaut     = .55       ! collection efficiency
-      real, parameter :: r0        = .8e-5     ! 8 microm  in contrast to 10 micro m
+     !real, parameter :: r0        = .8e-5     ! 8 microm  in contrast to 10 micro m
+      real, parameter :: r0        = 10.e-6     ! 10 microm
       real, parameter :: xmyu      = 1.718e-5  ! the dynamic viscosity kgm-1s-1
       real, parameter :: rhowater  = 1000.  ! density of liquid water at 0^oc (kg m^-3)
       real, parameter :: rhosnow   = 100.   ! density of snow (kg m^-3)
