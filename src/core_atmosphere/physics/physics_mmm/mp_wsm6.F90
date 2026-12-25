@@ -20,9 +20,9 @@
 !srf real(kind=kind_phys),parameter,private:: r0 = .8e-5    ! 8 microm  in contrast to 10 micro m
  real(kind=kind_phys),parameter,private:: r0 = 10.e-6       ! 10 microm
  real(kind=kind_phys),parameter,private:: peaut = .55       ! collection efficiency
- ! Independent build-time switches. Defaults reproduce the restored WSM6 configuration.
+ ! Independent build-time switches.
  logical, parameter, public :: use_exp03 = .true.   ! size-dependent efficiency
- logical, parameter, public :: use_exp15 = .false.  ! land-dependent droplet number
+ logical, parameter, public :: use_exp15 = .true.   ! land-dependent droplet number
  real(kind=kind_phys), parameter :: xncr = 3.e8_kind_phys  ! reference number [m^-3]
  public :: wsm6_number
  real(kind=kind_phys),parameter,private:: xmyu = 1.718e-5   ! the dynamic viscosity kgm-1s-1
@@ -1970,12 +1970,15 @@
                 cycle find_kb
              endif
           enddo find_kb
-          ! Include the uppermost arrival interface. If the search runs past
-          ! it, kk = km+2 selects the zero-mass layer kt = km+1 above it.
-          find_kt : do kk=kt,km+1
-             if (zi(k+1).le.za(kk)) exit find_kt
+          find_kt : do kk=kt,km
+             if( zi(k+1).le.za(kk) ) then
+                kt = kk
+                exit find_kt
+             else
+                cycle find_kt
+             endif
           enddo find_kt
-          kt = kk - 1
+          kt = kt - 1
 ! compute q with piecewise constant method
           if( kt.eq.kb ) then
              tl=(zi(k)-za(kb))/dza(kb)
@@ -2237,12 +2240,15 @@
                    cycle find_kb
                 endif
              enddo find_kb
-             ! Include the uppermost arrival interface. If the search runs past
-             ! it, kk = km+2 selects the zero-mass layer kt = km+1 above it.
-             find_kt : do kk=kt,km+1
-                if (zi(k+1).le.za(kk)) exit find_kt
+             find_kt : do kk=kt,km
+                if( zi(k+1).le.za(kk) ) then
+                   kt = kk
+                   exit find_kt
+                else
+                   cycle find_kt
+                endif
              enddo find_kt
-             kt = kk - 1
+             kt = kt - 1
 ! compute q with piecewise constant method
              if( kt.eq.kb ) then
                 tl=(zi(k)-za(kb))/dza(kb)

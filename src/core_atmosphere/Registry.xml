@@ -525,7 +525,6 @@
 			<var name="isice_lu"/>
 			<var name="iswater_lu"/>
 			<var name="landmask"/>
-			<var name="landfrac"/>
 			<var name="shdmin"/>
 			<var name="shdmax"/>
 			<var name="snoalb"/>
@@ -580,7 +579,6 @@
 			<var name="isice_lu"/>
 			<var name="iswater_lu"/>
 			<var name="landmask"/>
-			<var name="landfrac"/>
 			<var name="ter"/>
 			<var name="shdmin"/>
 			<var name="shdmax"/>
@@ -897,7 +895,6 @@
 			<var name="isice_lu"/>
 			<var name="iswater_lu"/>
 			<var name="landmask"/>
-			<var name="landfrac"/>
 			<var name="shdmin"/>
 			<var name="shdmax"/>
 			<var name="snoalb"/>
@@ -4005,10 +4002,6 @@
 
                 <var name="iswater_lu" name_in_code="iswater" type="integer" dimensions="" units="unitless" default_value="16"
                      description="Index category for water"/>
-
-                <!-- EXP15: optional static land area fraction. Negative means use landmask. -->
-                <var name="landfrac" type="real" dimensions="nCells" units="unitless" default_value="-1.0"
-                     description="Land area fraction (0 ocean to 1 land), or -1 if unavailable"/>
 
                 <var name="landmask" type="integer"  dimensions="nCells" units="unitless"
                      description="land-ocean mask (1=land ; 0=ocean)"/>

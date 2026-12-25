@@ -321,8 +321,7 @@
  use mp_wsm6, only: use_exp15
 
  type(mpas_pool_type),intent(in):: sfc_input
- real(kind=RKIND),pointer:: frac(:)
- integer,pointer:: mask(:)
+ real(kind=RKIND),pointer:: xland(:)
 
 !input arguments:
  type(mpas_pool_type),intent(in):: configs
@@ -444,12 +443,9 @@
        call mpas_timer_start('mp_wsm6')
        land_fraction = 0._RKIND
        if (use_exp15) then
-          call mpas_pool_get_array(sfc_input,'landfrac',frac)
-          call mpas_pool_get_array(sfc_input,'landmask',mask)
-          land_fraction = real(mask(its:ite),RKIND)
-          where (frac(its:ite) >= 0._RKIND .and. frac(its:ite) <= 1._RKIND)
-             land_fraction = frac(its:ite)
-          end where
+          call mpas_pool_get_array(sfc_input,'xland',xland)
+          ! XLAND = 1 for land (including sea ice), 2 for open water.
+          land_fraction = 2._RKIND - xland(its:ite)
        end if
        call wsm6( land_fraction=land_fraction, &
                   th        = th_p        , q          = qv_p         , qc        = qc_p      , &
