@@ -21,7 +21,7 @@
  real(kind=kind_phys),parameter,private:: r0 = 10.e-6       ! 10 microm
  real(kind=kind_phys),parameter,private:: peaut = .55       ! collection efficiency
  ! Independent build-time switches.
- logical, parameter, public :: use_exp03 = .true.   ! size-dependent efficiency
+ logical, parameter, public :: use_exp03 = .false.  ! size-dependent efficiency
  logical, parameter, public :: use_exp15 = .true.   ! land-dependent droplet number
  real(kind=kind_phys), parameter :: xncr = 3.e8_kind_phys  ! reference number [m^-3]
  public :: wsm6_number
